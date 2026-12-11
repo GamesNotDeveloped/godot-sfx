@@ -16,7 +16,10 @@ permissions:
   contents: read
 
 env:
-  GODOT_VERSION: 4.7.2
+  GODOT_VERSION: 4.8.0
+  # The build of libreloaded's double precision Godot the double API is dumped from: its release
+  # godot-<build>-double (`make godot-build` in libreloaded, its GODOT_VERSION and patches)
+  GODOT_BUILD: 4.8-989652bb
 
 jobs:
   tests:
@@ -70,7 +73,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$HOME/.local/bin"
-          gh release download godot-$GODOT_VERSION-double -R MaSzyna-Reloaded/libreloaded \
+          gh release download godot-$GODOT_BUILD-double -R MaSzyna-Reloaded/libreloaded \
             -p godot.linuxbsd.editor.double.x86_64 -O "$HOME/.local/bin/godot-double"
           chmod +x "$HOME/.local/bin/godot-double"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"

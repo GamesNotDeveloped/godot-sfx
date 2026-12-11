@@ -9,7 +9,7 @@ SHELL:=/bin/bash
 # (libgndsfx.gdextension picks it by the "double" feature tag)
 PRECISION?=single
 GODOT?=$(if $(filter double,$(PRECISION)),godot-double,godot)
-API_VERSION=4.7
+API_VERSION=4.8
 JOBS=$(shell cores=$$(nproc 2>/dev/null || echo 1); if [ "$$cores" -gt 2 ]; then echo $$((cores - 2)); else echo 1; fi)
 # godot-cpp ships the single precision API only: the double one is dumped from $(GODOT) (on the
 # host - the SDK container has no Godot) and not versioned; delete it after an engine update
