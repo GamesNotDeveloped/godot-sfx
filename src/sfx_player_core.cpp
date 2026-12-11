@@ -385,8 +385,8 @@ void SfxPlayerCore::validate_property(PropertyInfo &p_property) const {
     if (p_property.name == StringName("playback_effect")) {
         for (uint32_t i = 0; bank.is_valid() && i < bank->events.items.size(); i++) {
             const Ref<SfxEvent> &event = bank->events.items[i];
-            if (event.is_valid() && !event->name.is_empty()) {
-                options.push_back(event->name);
+            if (event.is_valid() && !event->event_name.is_empty()) {
+                options.push_back(event->event_name);
             }
         }
     } else if (Ref<SfxEvent> event = find_event(playback_effect); event.is_valid()) {
@@ -410,8 +410,8 @@ void SfxPlayerCore::get_property_list(List<PropertyInfo> *p_list) const {
         return;
     }
     for (const Ref<SfxParameter> &parameter : bank->parameters.items) {
-        if (parameter.is_valid() && !parameter->name.is_empty()) {
-            p_list->push_back(PropertyInfo(Variant::FLOAT, String(PARAMETERS_PREFIX) + parameter->name, PROPERTY_HINT_RANGE,
+        if (parameter.is_valid() && !parameter->parameter_name.is_empty()) {
+            p_list->push_back(PropertyInfo(Variant::FLOAT, String(PARAMETERS_PREFIX) + parameter->parameter_name, PROPERTY_HINT_RANGE,
                     vformat("%f,%f,0.001,or_less,or_greater", parameter->min_value, parameter->max_value), PROPERTY_USAGE_EDITOR));
         }
     }

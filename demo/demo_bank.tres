@@ -59,7 +59,7 @@ length = 1.8
 
 [sub_resource type="SfxEvent" id="Resource_engine_event"]
 clips = Array[SfxClip]([SubResource("Resource_engine_intro"), SubResource("Resource_engine_body")])
-name = &"engine_loop"
+event_name = &"engine_loop"
 automations = Array[SfxAutomation]([SubResource("Resource_engine_rpm"), SubResource("Resource_engine_load")])
 
 [resource]

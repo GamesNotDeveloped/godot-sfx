@@ -25,4 +25,4 @@ fade_out_curve = SubResource("Curve_h1s8t")
 
 [resource]
 clips = Array[SfxClip]([SubResource("Resource_1if6t")])
-name = &"footsteps"
+event_name = &"footsteps"

@@ -176,7 +176,7 @@ class SfxEvent : public Resource {
     SFX_VALUE(double, decay, 0.0)
     SFX_VALUE(double, sustain, 1.0)
     SFX_VALUE(double, release, 0.0)
-    SFX_VALUE(StringName, name, StringName())
+    SFX_VALUE(StringName, event_name, StringName())
     SFX_LIST(SfxAutomation, automations)
     SFX_LIST(SfxParameterModulation, parameter_modulations)
     SFX_LIST(SfxParameterTrigger, triggers)
@@ -197,7 +197,7 @@ protected:
 // A parameter of the player, declared by the bank: every event of the bank reads it
 class SfxParameter : public Resource {
     GDCLASS(SfxParameter, Resource);
-    SFX_VALUE(StringName, name, StringName())
+    SFX_VALUE(StringName, parameter_name, StringName())
     SFX_VALUE(double, min_value, 0.0)
     SFX_VALUE(double, max_value, 1.0)
     SFX_VALUE(double, default_value, 0.0)
@@ -213,7 +213,7 @@ class SfxDerivedParameter : public Resource {
 
 public:
     enum Filter { NONE, SMOOTH, DERIVATIVE };
-    SFX_VALUE(StringName, name, StringName())
+    SFX_VALUE(StringName, parameter_name, StringName())
     SFX_VALUE(String, expression, String())
     SFX_VALUE(PackedStringArray, inputs, PackedStringArray())
     SFX_VALUE(Filter, filter, NONE)

@@ -45,7 +45,7 @@ func _refresh() -> void:
 
     _empty_label.hide()
     for event in valid_events:
-        var name_text: String = event.name
+        var name_text: String = event.event_name
         if not name_text:
             name_text = "Unnamed Event"
         var button: Button = BankEventButtonScene.instantiate()

@@ -217,14 +217,14 @@ void SfxPlaybackRuntime::set_bank(const Ref<SfxBank> &p_bank) {
         return;
     }
     for (const Ref<SfxParameter> &parameter : p_bank->parameters.items) {
-        if (parameter.is_valid() && !parameter->name.is_empty() && !parameter_index.has(parameter->name)) {
-            parameter_index[parameter->name] = parameter_values.size();
+        if (parameter.is_valid() && !parameter->parameter_name.is_empty() && !parameter_index.has(parameter->parameter_name)) {
+            parameter_index[parameter->parameter_name] = parameter_values.size();
             parameter_values.push_back(parameter->default_value);
         }
     }
     raw_parameter_count = parameter_values.size();
     for (const Ref<SfxDerivedParameter> &resource : p_bank->derived_parameters.items) {
-        if (resource.is_null() || resource->name.is_empty() || parameter_index.has(resource->name)) {
+        if (resource.is_null() || resource->parameter_name.is_empty() || parameter_index.has(resource->parameter_name)) {
             continue;
         }
         Derived entry;
@@ -234,18 +234,18 @@ void SfxPlaybackRuntime::set_bank(const Ref<SfxBank> &p_bank) {
         names.append("previous");
         names.append("delta");
         if (entry.expression->parse(resource->expression, names) != OK) {
-            ERR_PRINT(vformat("SfxDerivedParameter %s: %s", resource->name, entry.expression->get_error_text()));
+            ERR_PRINT(vformat("SfxDerivedParameter %s: %s", resource->parameter_name, entry.expression->get_error_text()));
             entry.expression.unref();
         }
         for (const String &input : resource->inputs) {
             const int *index = parameter_index.getptr(input);
-            ERR_CONTINUE_MSG(!index, vformat("SfxDerivedParameter %s: unknown input %s", resource->name, input));
+            ERR_CONTINUE_MSG(!index, vformat("SfxDerivedParameter %s: unknown input %s", resource->parameter_name, input));
             entry.inputs.push_back(*index);
         }
         entry.arguments.resize(entry.inputs.size() + 2);
         entry.index = parameter_values.size();
         entry.settled = false;
-        parameter_index[resource->name] = entry.index;
+        parameter_index[resource->parameter_name] = entry.index;
         parameter_values.push_back(0.0);
         derived.push_back(entry);
     }
@@ -256,7 +256,7 @@ void SfxPlaybackRuntime::set_bank(const Ref<SfxBank> &p_bank) {
         event->prepare();
         for (const Ref<SfxParameterTrigger> &resource : event->triggers.items) {
             const int *index = resource.is_valid() ? parameter_index.getptr(resource->parameter) : nullptr;
-            ERR_CONTINUE_MSG(!index, vformat("SfxEvent %s: a trigger reads an undeclared parameter", event->name));
+            ERR_CONTINUE_MSG(!index, vformat("SfxEvent %s: a trigger reads an undeclared parameter", event->event_name));
             Trigger trigger;
             trigger.event = event;
             trigger.resource = resource;
@@ -381,11 +381,11 @@ void SfxPlaybackRuntime::fire_triggers() {
             case SfxParameterTrigger::GATE:
                 if (!trigger.open && value >= resource.on_threshold) {
                     trigger.open = true;
-                    up = !is_playing(trigger.event->name);
+                    up = !is_playing(trigger.event->event_name);
                     offset = trigger.resume ? resource.resume_offset : 0.0;
                 } else if (trigger.open && value < resource.off_threshold) {
                     trigger.open = false;
-                    stop_event(trigger.event->name, false);
+                    stop_event(trigger.event->event_name, false);
                 }
                 // a gate resumes only on the value it finds, not when it opens later
                 trigger.resume = false;
@@ -410,7 +410,7 @@ void SfxPlaybackRuntime::fire_triggers() {
                 : resource.direction == SfxParameterTrigger::UP                                         ? up
                 : resource.direction == SfxParameterTrigger::DOWN                                       ? down
                                                                                                         : up || down;
-        if (fire && clock - trigger.last_fire >= resource.min_interval && !(resource.exclusive && is_playing(trigger.event->name))) {
+        if (fire && clock - trigger.last_fire >= resource.min_interval && !(resource.exclusive && is_playing(trigger.event->event_name))) {
             trigger.last_fire = clock;
             start_instance(trigger.event, offset);
         }
@@ -450,7 +450,7 @@ SfxPlaybackRuntime::Instance *SfxPlaybackRuntime::latest_instance(const StringNa
 
 SfxPlaybackRuntime::Instance *SfxPlaybackRuntime::start_instance(const Ref<SfxEvent> &p_event, double p_offset, const Dictionary &p_parameters) {
     if (!p_event->polyphony_enabled) {
-        while (Instance *existing = latest_instance(p_event->name)) {
+        while (Instance *existing = latest_instance(p_event->event_name)) {
             stop_event_instance(existing, true);
         }
     }
@@ -458,7 +458,7 @@ SfxPlaybackRuntime::Instance *SfxPlaybackRuntime::start_instance(const Ref<SfxEv
     Instance *instance = instances.back().get();
     instance->id = ++instance_counter;
     instance->event = p_event;
-    instance->name = p_event->name;
+    instance->name = p_event->event_name;
     instance->playback_time = MAX(p_offset, 0.0);
     Array keys = p_parameters.keys();
     for (int64_t i = 0; i < keys.size(); i++) {
@@ -1265,16 +1265,16 @@ void SfxPlaybackRuntime::play_automation(const Ref<SfxEvent> &p_event, const Str
     }
     Dictionary parameters;
     parameters[p_automation] = p_value;
-    if (p_restart || !is_playing(p_event->name)) {
+    if (p_restart || !is_playing(p_event->event_name)) {
         play(p_event, 0.0, parameters);
     } else {
-        modulate(p_event->name, parameters);
+        modulate(p_event->event_name, parameters);
     }
 }
 
 void SfxPlaybackRuntime::stop_automation(const Ref<SfxEvent> &p_event, const StringName &p_automation, bool p_immediate) {
     if (p_event.is_valid()) {
-        stop_event(p_event->name, p_immediate);
+        stop_event(p_event->event_name, p_immediate);
     }
 }
 

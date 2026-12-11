@@ -160,7 +160,7 @@ void SfxEvent::_bind_methods() {
     SFX_BIND_FLOAT(SfxEvent, decay, ADSR_RANGE);
     SFX_BIND_FLOAT(SfxEvent, sustain, UNIT_RANGE);
     SFX_BIND_FLOAT(SfxEvent, release, ADSR_RANGE);
-    SFX_BIND_PLAIN(SfxEvent, name, Variant::STRING_NAME);
+    SFX_BIND_PLAIN(SfxEvent, event_name, Variant::STRING_NAME);
     SFX_BIND_LIST(SfxEvent, automations, "SfxAutomation");
     SFX_BIND_LIST(SfxEvent, parameter_modulations, "SfxParameterModulation");
     SFX_BIND_LIST(SfxEvent, triggers, "SfxParameterTrigger");
@@ -170,7 +170,7 @@ void SfxEvent::_bind_methods() {
 }
 
 void SfxParameter::_bind_methods() {
-    SFX_BIND_PLAIN(SfxParameter, name, Variant::STRING_NAME);
+    SFX_BIND_PLAIN(SfxParameter, parameter_name, Variant::STRING_NAME);
     SFX_BIND_FLOAT(SfxParameter, min_value, ANY_RANGE);
     SFX_BIND_FLOAT(SfxParameter, max_value, ANY_RANGE);
     SFX_BIND_FLOAT(SfxParameter, default_value, ANY_RANGE);
@@ -180,7 +180,7 @@ void SfxDerivedParameter::_bind_methods() {
     BIND_ENUM_CONSTANT(NONE);
     BIND_ENUM_CONSTANT(SMOOTH);
     BIND_ENUM_CONSTANT(DERIVATIVE);
-    SFX_BIND_PLAIN(SfxDerivedParameter, name, Variant::STRING_NAME);
+    SFX_BIND_PLAIN(SfxDerivedParameter, parameter_name, Variant::STRING_NAME);
     SFX_BIND(SfxDerivedParameter, expression, Variant::STRING, "expression", PROPERTY_HINT_EXPRESSION, "");
     SFX_BIND_PLAIN(SfxDerivedParameter, inputs, Variant::PACKED_STRING_ARRAY);
     SFX_BIND(SfxDerivedParameter, filter, Variant::INT, "filter", PROPERTY_HINT_ENUM, "None,Smooth,Derivative");
@@ -191,8 +191,8 @@ void SfxBank::set_events(const TypedArray<SfxEvent> &p_events) {
     events.set(p_events);
     event_cache.clear();
     for (const Ref<SfxEvent> &event : events.items) {
-        if (event.is_valid() && !event->name.is_empty()) {
-            event_cache[event->name] = event;
+        if (event.is_valid() && !event->event_name.is_empty()) {
+            event_cache[event->event_name] = event;
         }
     }
     emit_changed();

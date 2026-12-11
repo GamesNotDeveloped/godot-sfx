@@ -18,7 +18,7 @@
 		<member name="min_value" type="float" setter="set_min_value" getter="get_min_value" default="0.0">
 			Lowest value of the inspector's slider.
 		</member>
-		<member name="name" type="StringName" setter="set_name" getter="get_name" default="&amp;&quot;&quot;">
+		<member name="parameter_name" type="StringName" setter="set_parameter_name" getter="get_parameter_name" default="&amp;&quot;&quot;">
 			Its name.
 		</member>
 	</members>

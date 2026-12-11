@@ -78,9 +78,9 @@ func _show_tabs_loading_state() -> void:
 
 
 func _resolve_event_title() -> String:
-    if not event or not event.name:
+    if not event or not event.event_name:
         return "Event Viewer"
-    return "Event Viewer: %s" % event.name
+    return "Event Viewer: %s" % event.event_name
 
 
 func _reset_parameter_values() -> void:
@@ -99,10 +99,10 @@ func _reset_parameter_values() -> void:
 func _seed_parameter_values_from_runtime_snapshot() -> void:
     if _parameter_snapshot_seeded:
         return
-    if not player or not event or not event.name:
+    if not player or not event or not event.event_name:
         return
     _parameter_snapshot_seeded = true
-    var visualization_state: Dictionary = player.get_event_visualization_state(event.name)
+    var visualization_state: Dictionary = player.get_event_visualization_state(event.event_name)
     if not bool(visualization_state.get("playing", false)):
         return
     var parameters = visualization_state.get("parameters", {})
@@ -259,9 +259,9 @@ func _sync_automation_cursors() -> void:
 
 
 func _process(_delta: float) -> void:
-    if not _tracks_timeline or not player or not event or not event.name:
+    if not _tracks_timeline or not player or not event or not event.event_name:
         return
-    var visualization_state: Dictionary = player.get_event_visualization_state(event.name)
+    var visualization_state: Dictionary = player.get_event_visualization_state(event.event_name)
     _tracks_timeline.apply_time_visualization(visualization_state)
     var event_time := float(visualization_state.get("event_time", 0.0))
     var playing := bool(visualization_state.get("playing", false))
@@ -298,21 +298,21 @@ func _format_playback_time(seconds: float) -> String:
 
 
 func _on_play_pressed() -> void:
-    if not player or not event or not event.name:
+    if not player or not event or not event.event_name:
         return
-    player.play(event.name, _parameter_values.duplicate(true))
+    player.play(event.event_name, _parameter_values.duplicate(true))
 
 
 func _on_stop_pressed() -> void:
-    if not player or not event or not event.name:
+    if not player or not event or not event.event_name:
         return
-    player.stop(event.name)
+    player.stop(event.event_name)
 
 
 func _on_stop_immediate_pressed() -> void:
-    if not player or not event or not event.name:
+    if not player or not event or not event.event_name:
         return
-    player.stop(event.name, true)
+    player.stop(event.event_name, true)
 
 
 func _apply_parameter_value(parameter_name: StringName, value: float, propagate_runtime: bool, sync_controls: bool) -> void:
@@ -336,8 +336,8 @@ func _apply_parameter_value(parameter_name: StringName, value: float, propagate_
             spinbox.value = value
             spinbox.step = spinbox_step
         _suppress_parameter_control_updates = false
-    if propagate_runtime and player and event and event.name:
-        player.modulate(event.name, {parameter_name: value})
+    if propagate_runtime and player and event and event.event_name:
+        player.modulate(event.event_name, {parameter_name: value})
 
 
 func _on_timeline_axis_value_selected(value: float, timeline: TimelineView) -> void:
@@ -347,8 +347,8 @@ func _on_timeline_axis_value_selected(value: float, timeline: TimelineView) -> v
     _manual_time_cursor_visible = true
     _tracks_timeline.set_time_cursor(_manual_time_cursor_value, true)
     _current_time_label.text = _format_playback_time(_manual_time_cursor_value)
-    if player and event and event.name and player.is_playing(event.name):
-        player.seek(event.name, _manual_time_cursor_value)
+    if player and event and event.event_name and player.is_playing(event.event_name):
+        player.seek(event.event_name, _manual_time_cursor_value)
 
 
 func _on_automation_axis_value_selected(value: float, timeline) -> void:

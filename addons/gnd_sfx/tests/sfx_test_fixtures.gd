@@ -22,7 +22,7 @@ static func make_automation(name: StringName, min_domain: float, max_domain: flo
 
 static func make_event(name: StringName, clips: Array[SfxClip] = []) -> SfxEvent:
     var event := SfxEvent.new()
-    event.name = name
+    event.event_name = name
     event.clips = clips
     return event
 
