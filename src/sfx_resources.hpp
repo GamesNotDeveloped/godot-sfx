@@ -81,6 +81,8 @@ public:
     SFX_VALUE(TriggerMode, trigger_mode, TRIGGER_TIMELINE)
     SFX_VALUE(bool, bookend, false)
     SFX_VALUE(bool, cut, true)
+    // a looping timeline clip cut short by its length fades out towards that end too
+    SFX_VALUE(bool, fade_at_length, false)
     SFX_VALUE(Ref<SfxTrack>, track, Ref<SfxTrack>())
 
 public:

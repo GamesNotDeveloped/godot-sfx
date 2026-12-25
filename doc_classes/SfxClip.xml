@@ -15,11 +15,14 @@
 		<member name="cut" type="bool" setter="set_cut" getter="get_cut" default="true">
 			When its automation leaves it: [code]true[/code] stops it (through its track's release), [code]false[/code] plays out the lap it is in.
 		</member>
+		<member name="fade_at_length" type="bool" setter="set_fade_at_length" getter="get_fade_at_length" default="false">
+			On a timeline, a looping clip cut short by its [member length] fades out through [member fade_out_curve] towards that end too, as a one-shot does; off, only its stop fades it. With a [constant TRIGGER_SUSTAIN] tail at that [member offset] the event plays a held loop and its ending on its own.
+		</member>
 		<member name="fade_in_curve" type="Curve" setter="set_fade_in_curve" getter="get_fade_in_curve">
 			Gain over the clip's local time (timeline) or parameter value (automation).
 		</member>
 		<member name="fade_out_curve" type="Curve" setter="set_fade_out_curve" getter="get_fade_out_curve">
-			Gain over the time left to the clip's end (timeline - a looping clip fades out only when stopped) or towards [member offset] + [member length] (automation).
+			Gain over the time left to the clip's end (timeline - a looping clip fades out only when stopped, or with [member fade_at_length] at the end of its [member length]) or towards [member offset] + [member length] (automation).
 		</member>
 		<member name="generator_playback" type="Resource" setter="set_generator_playback" getter="get_generator_playback">
 			The [SfxGeneratorPlayback] that fills an [AudioStreamGenerator] [member stream].

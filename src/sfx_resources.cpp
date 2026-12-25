@@ -69,6 +69,7 @@ void SfxClip::_bind_methods() {
     SFX_BIND(SfxClip, trigger_mode, Variant::INT, "trigger_mode", PROPERTY_HINT_ENUM, "Timeline,Sustain");
     SFX_BIND_PLAIN(SfxClip, bookend, Variant::BOOL);
     SFX_BIND_PLAIN(SfxClip, cut, Variant::BOOL);
+    SFX_BIND_PLAIN(SfxClip, fade_at_length, Variant::BOOL);
     SFX_BIND_RES(SfxClip, track, "SfxTrack");
 }
 

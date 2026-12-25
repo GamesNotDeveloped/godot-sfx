@@ -222,6 +222,9 @@ is dumped from `godot-double` into `extension_api.double.json` (not versioned).
   before (as the editor opens). In game it is the Engine singleton `GndSfxServer`. Without it
   nothing is played, and the first player to play says so once.
 - Built against Godot 4.8 (`compatibility_minimum = "4.8"`).
+- `SfxClip.fade_at_length` (new, off by default): a looping timeline clip cut short by its `length`
+  fades out through its `fade_out_curve` towards that end, as a one-shot does; a clip at that
+  `offset` then plays the ending - a loop and its end timed by the bank alone.
 
 ## Behaviour changes
 

@@ -65,6 +65,26 @@ func test_looping_timeline_clip_does_not_fade_at_each_lap() -> void:
     assert_almost_eq(_gain(), 0.5, 0.05, "Its stop still fades it out")
 
 
+func test_looping_clip_fades_at_its_length_when_asked() -> void:
+    var clip := SfxTestFixtures.make_clip(0.0, 2.0, true)
+    clip.length = 1.0
+    clip.fade_out_curve = SfxTestFixtures.make_linear_curve(0.0, 0.5, 1.0, 0.0)
+    var event := SfxTestFixtures.make_event(&"loop_to_length", [clip])
+    runtime.play(event)
+    runtime.update(0.75)
+    assert_almost_eq(_gain(), 1.0, 0.01, "Off by default: a loop does not fade at its length")
+    runtime.stop(event.event_name, true)
+    clip.fade_at_length = true
+    runtime.play(event)
+    runtime.update(0.4)
+    assert_almost_eq(_gain(), 1.0, 0.01, "Before the fade's span it plays at full")
+    assert_almost_eq(runtime.get_next_wake(), runtime.get_clock() + 0.1, 0.01, "Its fade is scheduled")
+    runtime.update(0.35)
+    assert_almost_eq(_gain(), 0.5, 0.05, "0.25 s before its length's end it is half way out")
+    runtime.update(0.3)
+    assert_eq(runtime.get_debug_voices().size(), 0, "At its length it is done")
+
+
 func test_time_pitch_curve_may_raise_the_pitch() -> void:
     var clip := SfxTestFixtures.make_clip(0.0, 2.0)
     clip.pitch_curve = SfxTestFixtures.make_linear_curve(0.0, 1.0, 1.0, 2.0)

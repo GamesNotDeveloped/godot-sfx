@@ -742,6 +742,12 @@ double SfxPlaybackRuntime::voice_start_position(const Instance *p_instance, cons
     return length > 0.0 ? CLAMP(start, 0.0, length) : start;
 }
 
+// A timeline voice fades out towards its end: a loop has none (only its stop fades it), unless its
+// clip's length cuts it short and the clip asks to fade there
+bool SfxPlaybackRuntime::fades_to_end(const Voice &p_voice, const Slot &p_slot) {
+    return !p_slot.looping || (p_voice.truncated && p_voice.clip->fade_at_length);
+}
+
 static double voice_end_position(const SfxClip &p_clip, const Ref<AudioStream> &p_stream) {
     double length = stream_length(p_stream);
     return length > 0.0 && p_clip.length > 0.0 ? MIN(MAX(p_clip.stream_offset, 0.0) + p_clip.length, length) : length;
@@ -869,8 +875,7 @@ void SfxPlaybackRuntime::apply_voice_state(Voice *p_voice) {
         clip_gain = sample_time_curve(clip.fade_in_curve, local, false);
         if (p_voice->stopping) {
             clip_gain *= sample_time_curve(clip.fade_out_curve, MAX(p_voice->stop_fade - p_voice->stop_elapsed, 0.0), true);
-        } else if (!slot.looping && end > 0.0) {
-            // a loop has no end to fade out towards - only its stop fades it
+        } else if (fades_to_end(*p_voice, slot) && end > 0.0) {
             clip_gain *= sample_time_curve(clip.fade_out_curve, MAX(end - position, 0.0), true);
         }
         pitch = clip.pitch_curve.is_valid() ? clip.pitch_curve->sample(clip.pitch_curve->get_min_domain() + CLAMP(local, 0.0, curve_duration(clip.pitch_curve))) : 1.0;
@@ -1151,7 +1156,7 @@ double SfxPlaybackRuntime::get_next_wake() const {
         }
         double fade_out = curve_duration(clip.fade_out_curve);
         double end = voice->stream_end > 0.0 ? voice->stream_end : stream_length(voice->stream);
-        if (fade_out > 0.0 && !slot.looping && end > 0.0) {
+        if (fade_out > 0.0 && fades_to_end(*voice, slot) && end > 0.0) {
             wake = MIN(wake, clock + MAX(end - fade_out - position, 0.0) / pitch);
         }
     }
