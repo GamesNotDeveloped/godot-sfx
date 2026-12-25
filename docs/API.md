@@ -210,6 +210,12 @@ is dumped from `godot-double` into `extension_api.double.json` (not versioned).
   without a track then plays at unity.
 - Resource arrays (`clips`, `events`, …) must be assigned, not changed in place.
 
+## 0.4.1
+
+- A player asleep over a held loop catches up with the time it slept through before it is asked
+  anything: `stop()` releases through its tracks' release from that moment (in 0.4.0 the sleep was
+  spent on it and the sound was cut at once), `play()` starts the new sound at its start.
+
 ## Moving to 0.4.0
 
 - **Names (breaking).** `SfxEvent.name` is `event_name`, `SfxParameter.name` and
