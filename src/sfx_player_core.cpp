@@ -39,10 +39,20 @@ void SfxPlayerCore::tick_preview(double p_delta) {
     owner->set_process(runtime->requires_process());
 }
 
-// Any tick, not only this player's: the resources (a clip's drain_stream) are shared between players
+// Any tick, not only this player's: the resources (a clip's drain_stream) are shared between players.
+// Then the time this player slept through since its last tick is its runtime's, before what is
+// asked of it: a stop() releases from now (not with the sleep spent on its release), a play()
+// starts now (not that far into its sound)
 void SfxPlayerCore::wait_for_tick() {
     if (GndSfxServer *server = GndSfxServer::get_singleton()) {
         server->wait_for_tick();
+        if (live && pending_delta > 0.0) {
+            runtime->update(pending_delta);
+            pending_delta = 0.0;
+            next_wake = runtime->get_next_wake();
+            alive = runtime->requires_process();
+            ticked = true; // the server copies what it changed into the nodes
+        }
     }
 }
 
@@ -151,7 +161,11 @@ void SfxPlayerCore::voice_finished(int p_index) {
     if (p_index >= int(nodes.size()) || !nodes[p_index] || bool(nodes[p_index]->call("is_playing"))) {
         return;
     }
-    wait_for_tick();
+    // the server's tick only, no catching up: an update first could end this slot's voice and give
+    // the slot to another, which the node's finished would then end
+    if (GndSfxServer *server = GndSfxServer::get_singleton()) {
+        server->wait_for_tick();
+    }
     if (p_index < int(runtime->get_slots().size())) {
         runtime->handle_slot_finished(p_index);
         request_tick();

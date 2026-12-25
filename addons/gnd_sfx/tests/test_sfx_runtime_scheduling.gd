@@ -139,6 +139,32 @@ func test_player_plays_through_the_server_and_reports_finished() -> void:
     assert_signal_emitted(player, "finished")
 
 
+func test_sleeping_player_releases_from_its_stop() -> void:
+    var clip := SfxTestFixtures.make_clip(0.0, 1.0, true)
+    var track := SfxTrack.new()
+    track.track_name = &"held"
+    track.adsr_enabled = true
+    track.release = 0.6
+    clip.track = track
+    var event := SfxTestFixtures.make_event(&"held_loop", [clip])
+    event.tracks = [track]
+    var bank := SfxBank.new()
+    bank.events = [event]
+    var player := SfxPlayer.new()
+    player.bank = bank
+    add_child_autoqfree(player)
+    player.play(&"held_loop")
+    await get_tree().create_timer(0.5).timeout
+    player.stop(&"held_loop")
+    await get_tree().create_timer(0.2).timeout
+    var node: AudioStreamPlayer = player.get_child(0)
+    assert_true(node.playing, "The sleep before the stop is not spent on its release")
+    assert_lt(node.volume_db, -0.5, "0.2 s into its 0.6 s release it fades")
+    assert_gt(node.volume_db, -20.0, "...and is not yet gone")
+    await get_tree().create_timer(0.6).timeout
+    assert_false(node.playing, "After its release it ends")
+
+
 func _wait_frames(count: int) -> void:
     for _index in range(count):
         await get_tree().process_frame
