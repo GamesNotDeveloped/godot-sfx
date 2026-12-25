@@ -30,7 +30,7 @@ func test_drained_loop_plays_its_tail_at_its_pitch() -> void:
     event.pitch_variation = 0.5
     runtime.play(event, 0.0, {"rpm": 550.0})
     runtime.update(0.2)
-    runtime.modulate(event.name, {"rpm": 650.0})
+    runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
     runtime.update(0.5)
     assert_eq(runtime.get_debug_voices().size(), 1, "0.4 s of tail at half speed lasts 0.8 s, not 0.4 s")
@@ -43,12 +43,12 @@ func test_looping_automation_voice_is_not_copied_per_start() -> void:
     var clip: SfxClip = event.automations[0].clips[0]
     runtime.play(event, 0.0, {"rpm": 550.0})
     assert_eq(runtime.get_debug_voices()[0].stream, clip.stream, "A voice plays the clip's own stream")
-    runtime.modulate(event.name, {"rpm": 650.0})
+    runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
     var drained: AudioStream = runtime.get_debug_voices()[0].stream
-    runtime.modulate(event.name, {"rpm": 550.0})
+    runtime.modulate(event.event_name, {"rpm": 550.0})
     runtime.update(0.0)
-    runtime.modulate(event.name, {"rpm": 650.0})
+    runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
     assert_eq(runtime.get_debug_voices()[0].stream, drained, "Every drain reuses the one stream made without the loop")
 
@@ -60,9 +60,29 @@ func test_looping_timeline_clip_does_not_fade_at_each_lap() -> void:
     runtime.play(event)
     runtime.update(0.8)
     assert_almost_eq(_gain(), 1.0, 0.01, "A loop has no end to fade towards")
-    runtime.stop(event.name, false)
+    runtime.stop(event.event_name, false)
     runtime.update(0.25)
     assert_almost_eq(_gain(), 0.5, 0.05, "Its stop still fades it out")
+
+
+func test_looping_clip_fades_at_its_length_when_asked() -> void:
+    var clip := SfxTestFixtures.make_clip(0.0, 2.0, true)
+    clip.length = 1.0
+    clip.fade_out_curve = SfxTestFixtures.make_linear_curve(0.0, 0.5, 1.0, 0.0)
+    var event := SfxTestFixtures.make_event(&"loop_to_length", [clip])
+    runtime.play(event)
+    runtime.update(0.75)
+    assert_almost_eq(_gain(), 1.0, 0.01, "Off by default: a loop does not fade at its length")
+    runtime.stop(event.event_name, true)
+    clip.fade_at_length = true
+    runtime.play(event)
+    runtime.update(0.4)
+    assert_almost_eq(_gain(), 1.0, 0.01, "Before the fade's span it plays at full")
+    assert_almost_eq(runtime.get_next_wake(), runtime.get_clock() + 0.1, 0.01, "Its fade is scheduled")
+    runtime.update(0.35)
+    assert_almost_eq(_gain(), 0.5, 0.05, "0.25 s before its length's end it is half way out")
+    runtime.update(0.3)
+    assert_eq(runtime.get_debug_voices().size(), 0, "At its length it is done")
 
 
 func test_time_pitch_curve_may_raise_the_pitch() -> void:

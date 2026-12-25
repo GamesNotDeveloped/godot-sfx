@@ -25,7 +25,7 @@
 		<member name="inputs" type="PackedStringArray" setter="set_inputs" getter="get_inputs" default="PackedStringArray()">
 			Names of the parameters the expression reads, in the order of its arguments.
 		</member>
-		<member name="name" type="StringName" setter="set_name" getter="get_name" default="&amp;&quot;&quot;">
+		<member name="parameter_name" type="StringName" setter="set_parameter_name" getter="get_parameter_name" default="&amp;&quot;&quot;">
 			Its name.
 		</member>
 		<member name="time_constant" type="float" setter="set_time_constant" getter="get_time_constant" default="0.1">

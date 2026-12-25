@@ -16,7 +16,16 @@ permissions:
   contents: read
 
 env:
-  GODOT_VERSION: 4.7.2
+  GODOT_VERSION: 4.8.0
+  # The build of libreloaded's double precision Godot the double API is dumped from: its release
+  # godot-<build>-double (`make godot-build` in libreloaded, its GODOT_VERSION and patches)
+  GODOT_BUILD: 4.8-989652bb
+
+  # every build goes through ccache (the Linux SDK image's own through the Makefile)
+  CCACHE_DIR: /home/runner/.cache/ccache
+  CCACHE_MAXSIZE: 1G
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
 
 jobs:
   tests:
@@ -26,6 +35,18 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      # godot-cpp compiled once per flavour: ccache keeps its objects between runs (the Linux
+      # SDK image mounts the same ~/.cache/ccache, see the Makefile)
+      - name: Install ccache
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ccache
+
+      - name: Cache the compiled objects
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-tests-${{ github.sha }}
+          restore-keys: ccache-tests-
 
       - name: Setup Godot
         uses: chickensoft-games/setup-godot@v2
@@ -63,6 +84,18 @@ jobs:
         with:
           submodules: recursive
 
+      # godot-cpp compiled once per flavour: ccache keeps its objects between runs (the Linux
+      # SDK image mounts the same ~/.cache/ccache, see the Makefile)
+      - name: Install ccache
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ccache
+
+      - name: Cache the compiled objects
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ matrix.platform }}-${{ matrix.precision }}-${{ matrix.target }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.platform }}-${{ matrix.precision }}-${{ matrix.target }}-
+
       # the double precision API comes from a double precision Godot: libreloaded's release of it
       - name: Fetch the double precision Godot
         if: matrix.precision == 'double'
@@ -70,7 +103,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$HOME/.local/bin"
-          gh release download godot-$GODOT_VERSION-double -R MaSzyna-Reloaded/libreloaded \
+          gh release download godot-$GODOT_BUILD-double -R MaSzyna-Reloaded/libreloaded \
             -p godot.linuxbsd.editor.double.x86_64 -O "$HOME/.local/bin/godot-double"
           chmod +x "$HOME/.local/bin/godot-double"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"

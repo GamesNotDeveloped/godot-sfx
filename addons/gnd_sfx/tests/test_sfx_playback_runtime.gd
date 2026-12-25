@@ -50,7 +50,7 @@ func _find_voice(event_name: StringName, clip: SfxClip, on: SfxPlaybackRuntime =
 
 func test_time_offset_track_starts_only_after_threshold() -> void:
     var event := SfxEvent.new()
-    event.name = &"timed"
+    event.event_name = &"timed"
     event.clips = [SfxTestFixtures.make_clip(0.5)]
 
     runtime.play(event)
@@ -62,19 +62,19 @@ func test_time_offset_track_starts_only_after_threshold() -> void:
 
 func test_seek_rebuilds_event_tracks_for_new_offset() -> void:
     var event := SfxEvent.new()
-    event.name = &"seekable"
+    event.event_name = &"seekable"
     event.clips = [SfxTestFixtures.make_clip(1.0)]
 
     runtime.play(event)
     assert_eq(_voices().size(), 0)
 
-    runtime.seek(event.name, 1.1)
+    runtime.seek(event.event_name, 1.1)
     assert_eq(_voices().size(), 1, "Seek should activate clips whose offset is already behind playback time")
 
 
 func test_stream_offset_is_separate_from_timeline_offset() -> void:
     var event := SfxEvent.new()
-    event.name = &"stream_offset"
+    event.event_name = &"stream_offset"
     var clip := SfxTestFixtures.make_clip(1.0, 2.0)
     clip.stream_offset = 0.25
     event.clips = [clip]
@@ -86,7 +86,7 @@ func test_stream_offset_is_separate_from_timeline_offset() -> void:
 
 func test_time_track_length_limits_playback_segment() -> void:
     var event := SfxEvent.new()
-    event.name = &"time_length"
+    event.event_name = &"time_length"
     var clip := SfxTestFixtures.make_clip(0.0, 25.0)
     clip.stream_offset = 14.0
     clip.length = 4.0
@@ -104,7 +104,7 @@ func test_time_track_length_limits_playback_segment() -> void:
 
 func test_time_track_curves_use_local_time_and_remaining_time() -> void:
     var event := SfxEvent.new()
-    event.name = &"curve_domains"
+    event.event_name = &"curve_domains"
     var clip := SfxTestFixtures.make_clip(0.0, 25.0)
     clip.stream_offset = 14.0
     clip.fade_in_curve = SfxTestFixtures.make_linear_curve(0.0, 4.0, 0.0, 1.0)
@@ -135,20 +135,20 @@ func test_time_track_fade_out_curve_does_not_require_reversed_shape() -> void:
 
 func test_automation_tracks_start_after_parameter_threshold_crossing() -> void:
     var event := SfxEvent.new()
-    event.name = &"engine"
+    event.event_name = &"engine"
     event.automations = [SfxTestFixtures.make_automation(&"rpm", 0.0, 1000.0, 500.0)]
 
     runtime.play(event, 0.0, {"rpm": 250.0})
     assert_eq(_voices().size(), 0, "Automation clip should not start below offset threshold")
 
-    runtime.modulate(event.name, {"rpm": 750.0})
+    runtime.modulate(event.event_name, {"rpm": 750.0})
     runtime.update(0.0)
     assert_eq(_voices().size(), 1, "Automation clip should start after threshold crossing")
 
 
 func test_automation_track_stops_after_parameter_leaves_track_range() -> void:
     var event := SfxEvent.new()
-    event.name = &"automation_range_stop"
+    event.event_name = &"automation_range_stop"
     var automation := SfxTestFixtures.make_automation(&"rpm", 0.0, 1000.0, 500.0)
     var clip: SfxClip = automation.clips[0]
     clip.length = 100.0
@@ -158,14 +158,14 @@ func test_automation_track_stops_after_parameter_leaves_track_range() -> void:
     runtime.play(event, 0.0, {"rpm": 550.0})
     assert_eq(_voices().size(), 1, "Automation clip should start while the parameter is inside its range")
 
-    runtime.modulate(event.name, {"rpm": 650.0})
+    runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
     assert_eq(_voices().size(), 0, "Automation clip should stop once the parameter leaves offset + length")
 
 
 func test_automation_track_uses_track_adsr_release_after_leaving_range() -> void:
     var event := SfxEvent.new()
-    event.name = &"automation_range_release"
+    event.event_name = &"automation_range_release"
     var automation := SfxTestFixtures.make_automation(&"rpm", 0.0, 1000.0, 500.0)
     var clip: SfxClip = automation.clips[0]
     clip.length = 100.0
@@ -179,7 +179,7 @@ func test_automation_track_uses_track_adsr_release_after_leaving_range() -> void
     runtime.play(event, 0.0, {"rpm": 550.0})
     assert_eq(_voices().size(), 1)
 
-    runtime.modulate(event.name, {"rpm": 650.0})
+    runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
     assert_eq(_voices().size(), 1, "Track ADSR release should keep the automation voice alive briefly")
     assert_eq(_voice().track_adsr_stage, SfxPlaybackRuntime.ADSR_RELEASE, "Leaving range should begin track ADSR release")
@@ -190,7 +190,7 @@ func test_automation_track_uses_track_adsr_release_after_leaving_range() -> void
 
 func test_automation_track_retriggers_after_reentering_range() -> void:
     var event := SfxEvent.new()
-    event.name = &"automation_range_reentry"
+    event.event_name = &"automation_range_reentry"
     var automation := SfxTestFixtures.make_automation(&"rpm", 0.0, 1000.0, 500.0)
     var clip: SfxClip = automation.clips[0]
     clip.length = 100.0
@@ -207,12 +207,12 @@ func test_automation_track_retriggers_after_reentering_range() -> void:
     var voice_order: int = _voice().creation_order
     runtime.update(0.2)
 
-    runtime.modulate(event.name, {"rpm": 650.0})
+    runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
     assert_eq(_voices().size(), 1)
     assert_eq(_voice().track_adsr_stage, SfxPlaybackRuntime.ADSR_RELEASE, "Leaving range should release the existing voice")
 
-    runtime.modulate(event.name, {"rpm": 550.0})
+    runtime.modulate(event.event_name, {"rpm": 550.0})
     runtime.update(0.0)
     assert_eq(_voices().size(), 1, "Re-entering range should reuse the releasing voice instead of duplicating it")
     assert_eq(_voice().creation_order, voice_order, "Re-entry should restart the existing releasing voice")
@@ -221,7 +221,7 @@ func test_automation_track_retriggers_after_reentering_range() -> void:
 
 func test_automation_track_without_cut_finishes_sample_after_leaving_range() -> void:
     var event := SfxEvent.new()
-    event.name = &"automation_range_tail"
+    event.event_name = &"automation_range_tail"
     var automation := SfxTestFixtures.make_automation(&"rpm", 0.0, 1000.0, 500.0)
     var clip: SfxClip = automation.clips[0]
     clip.length = 100.0
@@ -230,7 +230,7 @@ func test_automation_track_without_cut_finishes_sample_after_leaving_range() -> 
 
     runtime.play(event, 0.0, {"rpm": 550.0})
 
-    runtime.modulate(event.name, {"rpm": 650.0})
+    runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
     assert_eq(_voices().size(), 1, "Non-cut automation voice should stay alive after leaving range")
     assert_true(_voice().finish_on_end, "Non-cut automation voice should finish at sample end")
@@ -242,7 +242,7 @@ func test_automation_track_without_cut_finishes_sample_after_leaving_range() -> 
 
 func _start_non_cut_automation_voice(event_name: StringName) -> Dictionary:
     var event := SfxEvent.new()
-    event.name = event_name
+    event.event_name = event_name
     var automation := SfxTestFixtures.make_automation(&"rpm", 0.0, 1000.0, 500.0)
     var clip: SfxClip = automation.clips[0]
     clip.stream = SfxTestFixtures.make_wav(0.5, true)
@@ -260,7 +260,7 @@ func test_automation_track_without_cut_disables_loop_on_voice_copy_only() -> voi
     var event: SfxEvent = fixture["event"]
     assert_true(SfxStreamLoopSupport.is_looping(clip.stream), "Original stream should keep its loop")
 
-    runtime.modulate(event.name, {"rpm": 650.0})
+    runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
     assert_false(SfxStreamLoopSupport.is_looping(_voice().stream), "Draining voice copy should not loop")
     assert_eq(_slot(_voice().slot).stream, _voice().stream, "Active voice slot should use the non-looping drain stream")
@@ -271,11 +271,11 @@ func test_automation_track_without_cut_restarts_same_voice_after_reentry() -> vo
     var fixture := _start_non_cut_automation_voice(&"automation_tail_reentry")
     var event: SfxEvent = fixture["event"]
     var voice_order: int = _voice().creation_order
-    runtime.modulate(event.name, {"rpm": 650.0})
+    runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
     assert_true(_voice().finish_on_end)
 
-    runtime.modulate(event.name, {"rpm": 550.0})
+    runtime.modulate(event.event_name, {"rpm": 550.0})
     runtime.update(0.0)
     assert_eq(_voices().size(), 1, "Re-entry should reuse the draining voice")
     assert_eq(_voice().creation_order, voice_order, "Re-entry should not duplicate the automation voice")
@@ -289,35 +289,35 @@ func test_automation_track_without_cut_wraps_loop_position_before_tail() -> void
 
     var fixture := _start_non_cut_automation_voice(&"automation_tail_wrap")
     runtime.update(1.2)
-    runtime.modulate(fixture["event"].name, {"rpm": 650.0})
+    runtime.modulate(fixture["event"].event_name, {"rpm": 650.0})
     runtime.update(0.0)
     assert_almost_eq(_slot(0).start_position, 0.2, 0.001, "The drained voice should restart where its loop was")
 
 
 func test_event_visualization_state_exposes_latest_parameters() -> void:
     var event := SfxEvent.new()
-    event.name = &"visualized"
+    event.event_name = &"visualized"
     event.automations = [SfxTestFixtures.make_automation(&"rpm", 0.0, 1000.0, 500.0)]
 
     runtime.play(event, 0.0, {"rpm": 250.0})
-    var initial_state: Dictionary = runtime.get_event_visualization_state(event.name)
+    var initial_state: Dictionary = runtime.get_event_visualization_state(event.event_name)
     assert_eq(initial_state.get("parameters", {}).get(&"rpm"), 250.0, "Visualization state should expose the latest runtime parameter snapshot")
 
-    runtime.modulate(event.name, {"rpm": 700.0})
-    var updated_state: Dictionary = runtime.get_event_visualization_state(event.name)
+    runtime.modulate(event.event_name, {"rpm": 700.0})
+    var updated_state: Dictionary = runtime.get_event_visualization_state(event.event_name)
     assert_eq(updated_state.get("parameters", {}).get(&"rpm"), 700.0, "Visualization state should update after modulation")
 
 
 func test_event_visualization_time_tracks_follow_event_clock() -> void:
     var event := SfxEvent.new()
-    event.name = &"time_visual_alignment"
+    event.event_name = &"time_visual_alignment"
     var clip := SfxTestFixtures.make_clip(0.0, 2.0)
     event.clips = [clip]
 
     runtime.play(event)
     runtime.update(0.75)
 
-    var state: Dictionary = runtime.get_event_visualization_state(event.name)
+    var state: Dictionary = runtime.get_event_visualization_state(event.event_name)
     var clip_state: Dictionary = state.get("clips", {}).get(clip, {})
     assert_true(bool(clip_state.get("active", false)), "Timeline clip should be active after playback starts")
     assert_almost_eq(float(state.get("event_time", 0.0)), 0.75, 0.0001, "Visualization should expose the event clock")
@@ -326,13 +326,13 @@ func test_event_visualization_time_tracks_follow_event_clock() -> void:
 
 func test_event_visualization_exposes_active_automation_track_states() -> void:
     var event := SfxEvent.new()
-    event.name = &"automation_visuals"
+    event.event_name = &"automation_visuals"
     var automation := SfxTestFixtures.make_automation(&"rpm", 0.0, 1000.0, 500.0)
     event.automations = [automation]
 
     runtime.play(event, 0.0, {&"rpm": 800.0})
 
-    var state: Dictionary = runtime.get_event_visualization_state(event.name)
+    var state: Dictionary = runtime.get_event_visualization_state(event.event_name)
     var automation_states: Dictionary = state.get("automation_clips", {}).get(&"rpm", {})
     var clip_state: Dictionary = automation_states.get(automation.clips[0], {})
     assert_true(bool(clip_state.get("active", false)), "Automation visualization should expose the active automation voice")
@@ -341,7 +341,7 @@ func test_event_visualization_exposes_active_automation_track_states() -> void:
 
 func test_automation_tracks_use_stream_offset_without_parameter_delta() -> void:
     var event := SfxEvent.new()
-    event.name = &"automation_stream_offset"
+    event.event_name = &"automation_stream_offset"
     var automation := SfxTestFixtures.make_automation(&"rpm", 0.0, 1000.0, 500.0)
     var clip: SfxClip = automation.clips[0]
     clip.stream_offset = 0.4
@@ -354,7 +354,7 @@ func test_automation_tracks_use_stream_offset_without_parameter_delta() -> void:
 
 func test_phase_locked_automation_tracks_use_event_clock_for_start_position() -> void:
     var event := SfxEvent.new()
-    event.name = &"phase_locked"
+    event.event_name = &"phase_locked"
     var automation := SfxTestFixtures.make_automation(&"speed", 0.0, 200.0, 10.0)
     automation.phase_locked = true
     automation.phase_period = 2.0
@@ -370,7 +370,7 @@ func test_phase_locked_automation_tracks_use_event_clock_for_start_position() ->
 
 func test_phase_locked_automation_tracks_apply_phase_offset() -> void:
     var event := SfxEvent.new()
-    event.name = &"phase_offset"
+    event.event_name = &"phase_offset"
     var automation := SfxTestFixtures.make_automation(&"speed", 0.0, 200.0, 10.0)
     automation.phase_locked = true
     automation.phase_period = 2.0
@@ -443,118 +443,118 @@ func test_automation_length_uses_last_curve_window_before_track_end() -> void:
 
 func test_stop_with_release_keeps_instance_alive_until_adsr_finishes() -> void:
     var event := SfxEvent.new()
-    event.name = &"released"
+    event.event_name = &"released"
     event.adsr_enabled = true
     event.release = 0.2
     event.clips = [SfxTestFixtures.make_clip(0.0)]
 
     runtime.play(event)
-    assert_true(runtime.is_playing(event.name))
+    assert_true(runtime.is_playing(event.event_name))
     assert_eq(_voices().size(), 1)
 
-    runtime.stop(event.name, false)
-    assert_true(runtime.is_playing(event.name), "Event instance should stay alive during release")
+    runtime.stop(event.event_name, false)
+    assert_true(runtime.is_playing(event.event_name), "Event instance should stay alive during release")
 
     runtime.update(0.1)
-    assert_true(runtime.is_playing(event.name), "Release should still be in progress")
+    assert_true(runtime.is_playing(event.event_name), "Release should still be in progress")
 
     runtime.update(0.2)
-    assert_false(runtime.is_playing(event.name), "Event instance should be removed after release")
+    assert_false(runtime.is_playing(event.event_name), "Event instance should be removed after release")
     assert_eq(_voices().size(), 0, "Voices should be stopped after release")
 
 
 func test_polyphony_enabled_allows_multiple_instances_of_same_event() -> void:
     var event := SfxEvent.new()
-    event.name = &"poly"
+    event.event_name = &"poly"
     event.polyphony_enabled = true
     event.clips = [SfxTestFixtures.make_clip(0.0)]
 
     runtime.play(event)
     runtime.play(event)
 
-    assert_eq(runtime.get_instance_ids(event.name).size(), 2, "Polyphonic event should keep multiple instances alive")
+    assert_eq(runtime.get_instance_ids(event.event_name).size(), 2, "Polyphonic event should keep multiple instances alive")
     assert_eq(_voices().size(), 2, "Each polyphonic instance should allocate its own voice")
 
 
 func test_polyphony_disabled_replaces_existing_instance() -> void:
     var event := SfxEvent.new()
-    event.name = &"mono"
+    event.event_name = &"mono"
     event.polyphony_enabled = false
     event.clips = [SfxTestFixtures.make_clip(0.0)]
 
     runtime.play(event)
     runtime.play(event)
 
-    assert_eq(runtime.get_instance_ids(event.name).size(), 1, "Monophonic event should replace the previous instance")
+    assert_eq(runtime.get_instance_ids(event.event_name).size(), 1, "Monophonic event should replace the previous instance")
     assert_eq(_voices().size(), 1, "Monophonic event should keep only one active voice")
 
 
 func test_stop_targets_latest_instance_for_polyphonic_event() -> void:
     var event := SfxEvent.new()
-    event.name = &"poly_stop"
+    event.event_name = &"poly_stop"
     event.polyphony_enabled = true
     event.clips = [SfxTestFixtures.make_clip(0.0)]
 
     runtime.play(event)
     runtime.play(event)
-    assert_eq(runtime.get_instance_ids(event.name).size(), 2)
+    assert_eq(runtime.get_instance_ids(event.event_name).size(), 2)
 
-    runtime.stop(event.name, true)
+    runtime.stop(event.event_name, true)
 
-    assert_eq(runtime.get_instance_ids(event.name).size(), 1, "Named stop should only remove the newest polyphonic instance")
+    assert_eq(runtime.get_instance_ids(event.event_name).size(), 1, "Named stop should only remove the newest polyphonic instance")
     assert_eq(_voices().size(), 1, "One older polyphonic voice should remain active")
 
 
 func test_is_playing_tracks_instance_lifecycle() -> void:
     var event := SfxEvent.new()
-    event.name = &"playing_state"
+    event.event_name = &"playing_state"
     event.clips = [SfxTestFixtures.make_clip(0.0)]
 
-    assert_false(runtime.is_playing(event.name))
+    assert_false(runtime.is_playing(event.event_name))
 
     runtime.play(event)
-    assert_true(runtime.is_playing(event.name))
+    assert_true(runtime.is_playing(event.event_name))
 
-    runtime.stop(event.name, true)
-    assert_false(runtime.is_playing(event.name))
+    runtime.stop(event.event_name, true)
+    assert_false(runtime.is_playing(event.event_name))
 
 
 func test_one_shot_event_finishes_after_last_voice_ends() -> void:
     var event := SfxEvent.new()
-    event.name = &"one_shot_finishes"
+    event.event_name = &"one_shot_finishes"
     event.clips = [SfxTestFixtures.make_clip(0.0, 0.2)]
 
     runtime.play(event)
-    assert_true(runtime.is_playing(event.name))
+    assert_true(runtime.is_playing(event.event_name))
     assert_eq(_voices().size(), 1)
 
     _finish_slot(_voice().slot)
     runtime.update(0.01)
 
-    assert_false(runtime.is_playing(event.name), "Event instance should disappear after its last one-shot voice ends naturally")
+    assert_false(runtime.is_playing(event.event_name), "Event instance should disappear after its last one-shot voice ends naturally")
 
 
 func test_automation_one_shot_event_finishes_after_triggered_voice_ends() -> void:
     var event := SfxEvent.new()
-    event.name = &"automation_one_shot_finishes"
+    event.event_name = &"automation_one_shot_finishes"
     var automation := SfxTestFixtures.make_automation(&"toggle", 0.0, 1.0, 0.0)
     var clip: SfxClip = automation.clips[0]
     clip.stream = SfxTestFixtures.make_wav(0.2)
     event.automations = [automation]
 
     runtime.play(event, 0.0, {"toggle": 0.0})
-    assert_true(runtime.is_playing(event.name))
+    assert_true(runtime.is_playing(event.event_name))
     assert_eq(_voices().size(), 1)
 
     _finish_slot(_voice().slot)
     runtime.update(0.01)
 
-    assert_false(runtime.is_playing(event.name), "Automation one-shot event should disappear after all triggered voices end naturally")
+    assert_false(runtime.is_playing(event.event_name), "Automation one-shot event should disappear after all triggered voices end naturally")
 
 
 func test_sustain_track_does_not_start_during_initial_playback() -> void:
     var event := SfxEvent.new()
-    event.name = &"sustain_wait"
+    event.event_name = &"sustain_wait"
     var sustain_track := SfxTestFixtures.make_clip(0.0)
     sustain_track.trigger_mode = SfxClip.TRIGGER_SUSTAIN
     event.clips = [sustain_track]
@@ -562,12 +562,12 @@ func test_sustain_track_does_not_start_during_initial_playback() -> void:
     runtime.play(event)
 
     assert_eq(_voices().size(), 0, "Sustain clips should not start on play")
-    assert_true(runtime.is_playing(event.name), "Event instance should remain active until stopped")
+    assert_true(runtime.is_playing(event.event_name), "Event instance should remain active until stopped")
 
 
 func test_stop_with_release_triggers_sustain_track_once() -> void:
     var event := SfxEvent.new()
-    event.name = &"sustain_once"
+    event.event_name = &"sustain_once"
     event.adsr_enabled = true
     event.release = 0.5
     var sustain_track := SfxTestFixtures.make_clip(0.0)
@@ -575,31 +575,31 @@ func test_stop_with_release_triggers_sustain_track_once() -> void:
     event.clips = [sustain_track]
 
     runtime.play(event)
-    runtime.stop(event.name, false)
+    runtime.stop(event.event_name, false)
 
     assert_eq(_voices().size(), 1, "Sustain clip should start on non-immediate stop")
 
-    runtime.stop(event.name, false)
+    runtime.stop(event.event_name, false)
     assert_eq(_voices().size(), 1, "Repeated non-immediate stop should not retrigger sustain clip")
 
 
 func test_sustain_track_offset_uses_release_clock_and_stream_offset() -> void:
     var event := SfxEvent.new()
-    event.name = &"sustain_offset"
+    event.event_name = &"sustain_offset"
     var sustain_track := SfxTestFixtures.make_clip(0.15, 1.0)
     sustain_track.trigger_mode = SfxClip.TRIGGER_SUSTAIN
     sustain_track.stream_offset = 0.3
     event.clips = [sustain_track]
 
     runtime.play(event)
-    runtime.stop(event.name, false)
+    runtime.stop(event.event_name, false)
     assert_eq(_voices().size(), 0, "Delayed sustain clip should not be queued after stop")
-    assert_false(runtime.is_playing(event.name), "Instance should be collected when only delayed sustain remains")
+    assert_false(runtime.is_playing(event.event_name), "Instance should be collected when only delayed sustain remains")
 
 
 func test_sustain_track_start_position_does_not_inherit_event_playback_time() -> void:
     var event := SfxEvent.new()
-    event.name = &"sustain_stream_start"
+    event.event_name = &"sustain_stream_start"
     var sustain_track := SfxTestFixtures.make_clip(0.0, 1.0)
     sustain_track.trigger_mode = SfxClip.TRIGGER_SUSTAIN
     sustain_track.stream_offset = 0.1
@@ -607,48 +607,48 @@ func test_sustain_track_start_position_does_not_inherit_event_playback_time() ->
 
     runtime.play(event)
     runtime.update(0.25)
-    runtime.stop(event.name, false)
+    runtime.stop(event.event_name, false)
 
     assert_almost_eq(_voice().stream_start_position, 0.1, 0.0001, "Sustain clip should start from stream_offset, not from elapsed event playback time")
 
 
 func test_immediate_stop_does_not_trigger_sustain_track() -> void:
     var event := SfxEvent.new()
-    event.name = &"sustain_immediate"
+    event.event_name = &"sustain_immediate"
     var sustain_track := SfxTestFixtures.make_clip(0.0)
     sustain_track.trigger_mode = SfxClip.TRIGGER_SUSTAIN
     event.clips = [sustain_track]
 
     runtime.play(event)
-    runtime.stop(event.name, true)
+    runtime.stop(event.event_name, true)
 
-    assert_false(runtime.is_playing(event.name), "Immediate stop should remove the event instance")
+    assert_false(runtime.is_playing(event.event_name), "Immediate stop should remove the event instance")
     assert_eq(_voices().size(), 0, "Immediate stop should not start sustain clips")
 
 
 func test_stop_without_adsr_keeps_instance_alive_until_sustain_track_finishes() -> void:
     var event := SfxEvent.new()
-    event.name = &"sustain_no_adsr"
+    event.event_name = &"sustain_no_adsr"
     var sustain_track := SfxTestFixtures.make_clip(0.0, 0.2)
     sustain_track.trigger_mode = SfxClip.TRIGGER_SUSTAIN
     event.clips = [sustain_track]
 
     runtime.play(event)
-    runtime.stop(event.name, false)
+    runtime.stop(event.event_name, false)
 
-    assert_true(runtime.is_playing(event.name), "Non-immediate stop without ADSR should keep the instance alive for sustain playback")
+    assert_true(runtime.is_playing(event.event_name), "Non-immediate stop without ADSR should keep the instance alive for sustain playback")
     assert_eq(_voices().size(), 1, "Sustain clip should still start without ADSR")
 
     _finish_slot(0)
     runtime.update(0.0)
 
-    assert_false(runtime.is_playing(event.name), "Instance should be removed after sustain playback ends")
+    assert_false(runtime.is_playing(event.event_name), "Instance should be removed after sustain playback ends")
     assert_eq(_voices().size(), 0, "No voices should remain after sustain playback ends")
 
 
 func test_stop_without_adsr_stops_existing_timeline_loop_before_starting_sustain_track() -> void:
     var event := SfxEvent.new()
-    event.name = &"sustain_cuts_loop"
+    event.event_name = &"sustain_cuts_loop"
     var timeline_track := SfxTestFixtures.make_clip(0.0, 1.0)
     timeline_track.stream = SfxTestFixtures.make_wav(1.0, true)
     var sustain_track := SfxTestFixtures.make_clip(0.0, 0.2)
@@ -659,7 +659,7 @@ func test_stop_without_adsr_stops_existing_timeline_loop_before_starting_sustain
     assert_eq(_voices().size(), 1, "Timeline clip should start on play")
     assert_eq(_voice().clip, timeline_track, "Initial voice should belong to the looping timeline clip")
 
-    runtime.stop(event.name, false)
+    runtime.stop(event.event_name, false)
 
     assert_eq(_voices().size(), 1, "Only the sustain clip should remain after non-ADSR stop")
     assert_eq(_voice().clip, sustain_track, "Non-ADSR stop should cut the old loop and start the sustain clip")
@@ -667,7 +667,7 @@ func test_stop_without_adsr_stops_existing_timeline_loop_before_starting_sustain
 
 func _run_stop_without_adsr_release_scenario(event_name: StringName, configure_timeline_track: Callable) -> Dictionary:
     var event := SfxEvent.new()
-    event.name = event_name
+    event.event_name = event_name
     var timeline_track := SfxTestFixtures.make_clip(0.0, 1.0)
     timeline_track.stream = SfxTestFixtures.make_wav(1.0, true)
     configure_timeline_track.call(timeline_track)
@@ -676,7 +676,7 @@ func _run_stop_without_adsr_release_scenario(event_name: StringName, configure_t
     event.clips = [timeline_track, sustain_track]
 
     runtime.play(event)
-    runtime.stop(event.name, false)
+    runtime.stop(event.event_name, false)
     var voices_after_stop := _voices().size()
 
     runtime.update(0.1)
@@ -720,7 +720,7 @@ func test_stop_without_event_adsr_uses_track_adsr_release_for_looping_voice() ->
 
 func test_track_adsr_sustain_applies_while_voice_is_held() -> void:
     var event := SfxEvent.new()
-    event.name = &"track_adsr_hold"
+    event.event_name = &"track_adsr_hold"
     var clip := SfxTestFixtures.make_clip(0.0, 1.0)
     var mixer_track := SfxTrack.new()
     mixer_track.adsr_enabled = true
@@ -743,7 +743,7 @@ func test_horn_like_overlap_stop_starts_sustain_track() -> void:
     var local_runtime := _make_local_runtime(2)
 
     var event := SfxEvent.new()
-    event.name = &"horn_like"
+    event.event_name = &"horn_like"
 
     var start_track := SfxTestFixtures.make_clip(0.0, 0.36)
     var loop_track := SfxTestFixtures.make_clip(0.2, 1.0)
@@ -757,10 +757,10 @@ func test_horn_like_overlap_stop_starts_sustain_track() -> void:
     local_runtime.update(0.25)
     assert_eq(_voices(local_runtime).size(), 2, "Horn overlap should have start and loop voices active before stop")
 
-    local_runtime.stop(event.name, false)
+    local_runtime.stop(event.event_name, false)
     assert_eq(_voices(local_runtime).size(), 1, "Sustain clip should replace overlapping horn voices on stop")
 
-    var sustain_voice := _find_voice(event.name, sustain_track, local_runtime)
+    var sustain_voice := _find_voice(event.event_name, sustain_track, local_runtime)
     assert_false(sustain_voice.is_empty(), "Horn-like sustain clip should start during overlap stop")
     assert_true(_slot(sustain_voice.slot, local_runtime).playing, "Sustain voice should still be playing after overlapping voices are stopped")
 
@@ -769,7 +769,7 @@ func test_new_voice_steals_oldest_releasing_voice_before_delaying_start() -> voi
     var local_runtime := _make_local_runtime(2)
 
     var releasing_event := SfxEvent.new()
-    releasing_event.name = &"releasing"
+    releasing_event.event_name = &"releasing"
     var releasing_track := SfxTestFixtures.make_clip(0.0, 1.0)
     releasing_track.stream = SfxTestFixtures.make_wav(1.0, true)
     releasing_track.fade_out_curve = SfxTestFixtures.make_linear_curve(0.0, 0.5, 1.0, 0.0)
@@ -778,48 +778,48 @@ func test_new_voice_steals_oldest_releasing_voice_before_delaying_start() -> voi
     releasing_event.clips = [releasing_track, releasing_sustain]
 
     var held_event := SfxEvent.new()
-    held_event.name = &"held"
+    held_event.event_name = &"held"
     var held_track := SfxTestFixtures.make_clip(0.0, 1.0)
     held_track.stream = SfxTestFixtures.make_wav(1.0, true)
     held_event.clips = [held_track]
 
     var newcomer_event := SfxEvent.new()
-    newcomer_event.name = &"newcomer"
+    newcomer_event.event_name = &"newcomer"
     newcomer_event.clips = [SfxTestFixtures.make_clip(0.0, 0.2)]
 
     local_runtime.play(releasing_event)
     local_runtime.play(held_event)
-    local_runtime.stop(releasing_event.name, false)
+    local_runtime.stop(releasing_event.event_name, false)
 
     assert_eq(_voices(local_runtime).size(), 2, "Releasing sustain and held voice should occupy the full pool before the steal")
-    assert_true(_find_voice(releasing_event.name, releasing_track, local_runtime).is_empty(), "Stop should already evict the older releasing loop when sustain starts at the limit")
-    assert_false(_find_voice(releasing_event.name, releasing_sustain, local_runtime).is_empty(), "Sustain should be the remaining releasing voice before the next play")
+    assert_true(_find_voice(releasing_event.event_name, releasing_track, local_runtime).is_empty(), "Stop should already evict the older releasing loop when sustain starts at the limit")
+    assert_false(_find_voice(releasing_event.event_name, releasing_sustain, local_runtime).is_empty(), "Sustain should be the remaining releasing voice before the next play")
 
     local_runtime.play(newcomer_event)
 
     assert_eq(_voices(local_runtime).size(), 2, "New voice should start immediately by stealing a slot")
-    assert_false(_find_voice(newcomer_event.name, newcomer_event.clips[0], local_runtime).is_empty(), "Newcomer voice should exist right after play")
-    assert_true(_find_voice(releasing_event.name, releasing_sustain, local_runtime).is_empty(), "Remaining releasing voice should be stolen before touching non-releasing voices")
-    assert_false(_find_voice(held_event.name, held_track, local_runtime).is_empty(), "Non-releasing voice should not be stolen while a releasing one exists")
+    assert_false(_find_voice(newcomer_event.event_name, newcomer_event.clips[0], local_runtime).is_empty(), "Newcomer voice should exist right after play")
+    assert_true(_find_voice(releasing_event.event_name, releasing_sustain, local_runtime).is_empty(), "Remaining releasing voice should be stolen before touching non-releasing voices")
+    assert_false(_find_voice(held_event.event_name, held_track, local_runtime).is_empty(), "Non-releasing voice should not be stolen while a releasing one exists")
 
 
 func test_new_voice_steals_oldest_global_voice_when_no_releasing_voice_exists() -> void:
     var local_runtime := _make_local_runtime(2)
 
     var first_event := SfxEvent.new()
-    first_event.name = &"first"
+    first_event.event_name = &"first"
     var first_track := SfxTestFixtures.make_clip(0.0, 1.0)
     first_track.stream = SfxTestFixtures.make_wav(1.0, true)
     first_event.clips = [first_track]
 
     var second_event := SfxEvent.new()
-    second_event.name = &"second"
+    second_event.event_name = &"second"
     var second_track := SfxTestFixtures.make_clip(0.0, 1.0)
     second_track.stream = SfxTestFixtures.make_wav(1.0, true)
     second_event.clips = [second_track]
 
     var newcomer_event := SfxEvent.new()
-    newcomer_event.name = &"newest"
+    newcomer_event.event_name = &"newest"
     newcomer_event.clips = [SfxTestFixtures.make_clip(0.0, 0.2)]
 
     local_runtime.play(first_event)
@@ -827,16 +827,16 @@ func test_new_voice_steals_oldest_global_voice_when_no_releasing_voice_exists() 
     local_runtime.play(newcomer_event)
 
     assert_eq(_voices(local_runtime).size(), 2, "New voice should steal instead of waiting for a free player")
-    assert_true(_find_voice(first_event.name, first_track, local_runtime).is_empty(), "Oldest global voice should be stolen first")
-    assert_false(_find_voice(second_event.name, second_track, local_runtime).is_empty(), "More recent global voice should remain active")
-    assert_false(_find_voice(newcomer_event.name, newcomer_event.clips[0], local_runtime).is_empty(), "New voice should start immediately")
+    assert_true(_find_voice(first_event.event_name, first_track, local_runtime).is_empty(), "Oldest global voice should be stolen first")
+    assert_false(_find_voice(second_event.event_name, second_track, local_runtime).is_empty(), "More recent global voice should remain active")
+    assert_false(_find_voice(newcomer_event.event_name, newcomer_event.clips[0], local_runtime).is_empty(), "New voice should start immediately")
 
 
 func test_rapid_replay_with_non_immediate_stop_does_not_delay_new_starts_at_track_limit() -> void:
     var local_runtime := _make_local_runtime(2)
 
     var event := SfxEvent.new()
-    event.name = &"rapid"
+    event.event_name = &"rapid"
     event.polyphony_enabled = true
     var loop_track := SfxTestFixtures.make_clip(0.0, 1.0)
     loop_track.stream = SfxTestFixtures.make_wav(1.0, true)
@@ -846,10 +846,10 @@ func test_rapid_replay_with_non_immediate_stop_does_not_delay_new_starts_at_trac
     event.clips = [loop_track, sustain_track]
 
     local_runtime.play(event)
-    local_runtime.stop(event.name, false)
+    local_runtime.stop(event.event_name, false)
     local_runtime.play(event)
 
-    var ids := local_runtime.get_instance_ids(event.name)
+    var ids := local_runtime.get_instance_ids(event.event_name)
     assert_eq(ids.size(), 2, "Polyphonic replay should keep the releasing instance while starting a new one")
     assert_eq(_voices(local_runtime).size(), 2, "Replay should reuse a slot immediately instead of delaying the new start")
     var clips_by_instance := {}
@@ -883,7 +883,7 @@ func test_equal_power_crossfade_normalizes_group_power() -> void:
 func test_automation_crossfade_normalization_is_scoped_per_event_instance_and_automation() -> void:
     var event_a := _make_crossfade_event(&"scope_a", SfxAutomation.LINEAR)
     var event_b := SfxEvent.new()
-    event_b.name = &"scope_b"
+    event_b.event_name = &"scope_b"
     var automation_b := SfxAutomation.new()
     automation_b.parameter_name = &"param"
     var b_track := SfxTestFixtures.make_clip(0.0)
@@ -902,7 +902,7 @@ func test_automation_crossfade_normalization_is_scoped_per_event_instance_and_au
 
 func _play_single_clip_with_track(event_name: StringName, configure_track: Callable) -> void:
     var event := SfxEvent.new()
-    event.name = event_name
+    event.event_name = event_name
     var clip := SfxTestFixtures.make_clip(0.0)
     var mixer_track := SfxTrack.new()
     configure_track.call(mixer_track)
@@ -927,7 +927,7 @@ func test_track_volume_db_applies_linear_gain() -> void:
 
 func test_clip_without_track_falls_back_to_event_master_track() -> void:
     var event := SfxEvent.new()
-    event.name = &"master_fallback"
+    event.event_name = &"master_fallback"
     event.clips = [SfxTestFixtures.make_clip(0.0)]
     event.master_track = SfxTrack.new()
     event.master_track.mute = true
@@ -940,7 +940,7 @@ func test_clip_without_track_falls_back_to_event_master_track() -> void:
 
 func test_track_solo_silences_other_tracks_within_event() -> void:
     var event := SfxEvent.new()
-    event.name = &"solo_scope"
+    event.event_name = &"solo_scope"
     var soloed_clip := SfxTestFixtures.make_clip(0.0)
     var soloed_track := SfxTrack.new()
     soloed_track.solo = true
@@ -968,7 +968,7 @@ func test_track_solo_silences_other_tracks_within_event() -> void:
 
 func test_track_solo_does_not_affect_other_events() -> void:
     var soloing_event := SfxEvent.new()
-    soloing_event.name = &"solo_event"
+    soloing_event.event_name = &"solo_event"
     var soloed_clip := SfxTestFixtures.make_clip(0.0)
     var soloed_track := SfxTrack.new()
     soloed_track.solo = true
@@ -977,7 +977,7 @@ func test_track_solo_does_not_affect_other_events() -> void:
     soloing_event.tracks = [soloed_track]
 
     var other_event := SfxEvent.new()
-    other_event.name = &"other_event"
+    other_event.event_name = &"other_event"
     other_event.clips = [SfxTestFixtures.make_clip(0.0)]
 
     runtime.play(soloing_event)
@@ -1001,7 +1001,7 @@ func test_muted_automation_clip_stays_silent_on_3d_player_at_listener() -> void:
     automation.parameter_name = &"toggle"
     automation.clips = [clip_on, clip_off]
     var event := SfxEvent.new()
-    event.name = &"switch"
+    event.event_name = &"switch"
     event.automations = [automation]
 
     var bank := SfxBank.new()
@@ -1011,7 +1011,7 @@ func test_muted_automation_clip_stays_silent_on_3d_player_at_listener() -> void:
     player.max_tracks = 2
     player.bank = bank
     add_child_autoqfree(player)
-    player.play(event.name, {"toggle": 1.0})
+    player.play(event.event_name, {"toggle": 1.0})
     await _wait_frames(3)
 
     var voices: Array[AudioStreamPlayer3D] = []
@@ -1040,7 +1040,7 @@ func _wait_frames(count: int) -> void:
 
 func _make_crossfade_event(event_name: StringName, mode: SfxAutomation.CrossfadeMode) -> SfxEvent:
     var event := SfxEvent.new()
-    event.name = event_name
+    event.event_name = event_name
     var automation := SfxAutomation.new()
     automation.parameter_name = &"param"
     automation.crossfade_mode = mode

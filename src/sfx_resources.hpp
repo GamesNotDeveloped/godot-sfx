@@ -81,6 +81,8 @@ public:
     SFX_VALUE(TriggerMode, trigger_mode, TRIGGER_TIMELINE)
     SFX_VALUE(bool, bookend, false)
     SFX_VALUE(bool, cut, true)
+    // a looping timeline clip cut short by its length fades out towards that end too
+    SFX_VALUE(bool, fade_at_length, false)
     SFX_VALUE(Ref<SfxTrack>, track, Ref<SfxTrack>())
 
 public:
@@ -176,7 +178,7 @@ class SfxEvent : public Resource {
     SFX_VALUE(double, decay, 0.0)
     SFX_VALUE(double, sustain, 1.0)
     SFX_VALUE(double, release, 0.0)
-    SFX_VALUE(StringName, name, StringName())
+    SFX_VALUE(StringName, event_name, StringName())
     SFX_LIST(SfxAutomation, automations)
     SFX_LIST(SfxParameterModulation, parameter_modulations)
     SFX_LIST(SfxParameterTrigger, triggers)
@@ -197,7 +199,7 @@ protected:
 // A parameter of the player, declared by the bank: every event of the bank reads it
 class SfxParameter : public Resource {
     GDCLASS(SfxParameter, Resource);
-    SFX_VALUE(StringName, name, StringName())
+    SFX_VALUE(StringName, parameter_name, StringName())
     SFX_VALUE(double, min_value, 0.0)
     SFX_VALUE(double, max_value, 1.0)
     SFX_VALUE(double, default_value, 0.0)
@@ -213,7 +215,7 @@ class SfxDerivedParameter : public Resource {
 
 public:
     enum Filter { NONE, SMOOTH, DERIVATIVE };
-    SFX_VALUE(StringName, name, StringName())
+    SFX_VALUE(StringName, parameter_name, StringName())
     SFX_VALUE(String, expression, String())
     SFX_VALUE(PackedStringArray, inputs, PackedStringArray())
     SFX_VALUE(Filter, filter, NONE)

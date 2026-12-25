@@ -16,14 +16,14 @@ func _declare(names: Array[StringName]) -> void:
     var parameters: Array[SfxParameter] = []
     for name in names:
         var parameter := SfxParameter.new()
-        parameter.name = name
+        parameter.parameter_name = name
         parameters.append(parameter)
     bank.parameters = parameters
 
 
 func _derive(name: StringName, expression: String, inputs: PackedStringArray, filter := SfxDerivedParameter.NONE, time_constant := 0.1) -> void:
     var derived := SfxDerivedParameter.new()
-    derived.name = name
+    derived.parameter_name = name
     derived.expression = expression
     derived.inputs = inputs
     derived.filter = filter
@@ -234,13 +234,13 @@ func test_latched_automation_keeps_the_chunk_chosen_at_start() -> void:
     var event := SfxTestFixtures.make_event(&"clatter")
     event.automations = [automation]
     runtime.play(event, 0.0, {&"speed": 0.5})
-    runtime.modulate(event.name, {&"speed": 1.5})
+    runtime.modulate(event.event_name, {&"speed": 1.5})
     runtime.update(0.0)
     assert_eq(runtime.get_debug_voices().size(), 1)
     assert_eq(runtime.get_debug_voices()[0].clip, slow, "The chunk chosen at start stays")
     runtime.handle_slot_finished(0)
     runtime.update(0.0)
-    assert_false(runtime.is_playing(event.name), "The one-shot ends with its chunk")
+    assert_false(runtime.is_playing(event.event_name), "The one-shot ends with its chunk")
 
 
 func test_player_exposes_parameters_as_properties() -> void:

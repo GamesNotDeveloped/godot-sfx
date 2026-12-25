@@ -22,7 +22,8 @@ Simple Sound Effects System for Godot inspired by FMOD
 
 Download `gnd_sfx-<version>.zip` from [Releases](https://github.com/GamesNotDeveloped/godot-sfx/releases) and unpack it into
 your project: it is `addons/gnd_sfx` with the libraries of every platform and precision
-(Linux, Windows, Android; single and double). A pushed tag builds the release (`.github/workflows/tests.yml`).
+(Linux, Windows, Android; single and double). Enable the plugin (Project Settings > Plugins):
+it adds the `GndSfx` autoload, the server every player is ticked by. A pushed tag builds the release (`.github/workflows/tests.yml`).
 
 ## API and building
 

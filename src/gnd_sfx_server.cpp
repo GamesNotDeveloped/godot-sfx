@@ -13,9 +13,6 @@
 
 using namespace godot;
 
-GndSfxServer *GndSfxServer::singleton = nullptr;
-bool GndSfxServer::gone = false;
-
 static Variant setting(const String &p_name, const Variant &p_default) {
     return ProjectSettings::get_singleton()->get_setting(p_name, p_default);
 }
@@ -40,21 +37,12 @@ void GndSfxServer::register_settings() {
     define(WORKER_THREADS_SETTING, 2, "0,16,1");
 }
 
-GndSfxServer *GndSfxServer::get(Node *p_from) {
-    if (singleton || gone || Engine::get_singleton()->is_editor_hint() || !p_from->is_inside_tree()) {
-        return singleton;
-    }
-    singleton = memnew(GndSfxServer);
-    singleton->set_name("GndSfxServer");
-    p_from->get_tree()->get_root()->call_deferred("add_child", singleton);
-    return singleton;
+GndSfxServer *GndSfxServer::get_singleton() {
+    Engine *engine = Engine::get_singleton();
+    return engine->has_singleton(SINGLETON) ? Object::cast_to<GndSfxServer>(engine->get_singleton(SINGLETON)) : nullptr;
 }
 
 GndSfxServer::GndSfxServer() {
-    threads = setting(WORKER_THREADS_SETTING, 2);
-    hard_cut_distance = setting(HARD_CUT_DISTANCE_SETTING, 1000.0);
-    hard_cut_interval = setting(HARD_CUT_CHECK_INTERVAL_SETTING, 5.0);
-    hard_cut_jump = setting(HARD_CUT_CHECK_DISTANCE_SETTING, 100.0);
     set_process_mode(PROCESS_MODE_ALWAYS);
     set_process_priority(-128);
     GndSfxServerPoster *poster = memnew(GndSfxServerPoster);
@@ -67,17 +55,29 @@ GndSfxServer::~GndSfxServer() {
     for (SfxPlayerCore *core : cores) {
         core->live = false;
     }
-    if (singleton == this) {
-        singleton = nullptr;
-        gone = true;
-    }
 }
 
+// In the game's tree (not the editor's) it is the players' server: its settings read, the
+// Engine singleton registered; out of it, unregistered after the last tick
 void GndSfxServer::_notification(int p_what) {
-    if (p_what == NOTIFICATION_READY) {
+    Engine *engine = Engine::get_singleton();
+    if (engine->is_editor_hint()) {
+        return;
+    }
+    if (p_what == NOTIFICATION_ENTER_TREE) {
+        ERR_FAIL_COND_MSG(engine->has_singleton(SINGLETON), "gnd_sfx: a second GndSfxServer in the tree; the GndSfx autoload is the one");
+        threads = setting(WORKER_THREADS_SETTING, 2);
+        hard_cut_distance = setting(HARD_CUT_DISTANCE_SETTING, 1000.0);
+        hard_cut_interval = setting(HARD_CUT_CHECK_INTERVAL_SETTING, 5.0);
+        hard_cut_jump = setting(HARD_CUT_CHECK_DISTANCE_SETTING, 100.0);
+        engine->register_singleton(SINGLETON, this);
+    } else if (p_what == NOTIFICATION_READY) {
         set_process(true);
     } else if (p_what == NOTIFICATION_EXIT_TREE) {
         wait_for_tick();
+        if (get_singleton() == this) {
+            engine->unregister_singleton(SINGLETON);
+        }
     }
 }
 

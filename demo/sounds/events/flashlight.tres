@@ -24,5 +24,5 @@ parameter_name = &"toggle"
 clips = Array[SfxClip]([SubResource("Resource_nmucs"), SubResource("Resource_idovg")])
 
 [resource]
-name = &"flashlight"
+event_name = &"flashlight"
 automations = Array[SfxAutomation]([SubResource("Resource_3l1x1")])

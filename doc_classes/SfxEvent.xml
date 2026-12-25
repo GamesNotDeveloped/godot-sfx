@@ -27,7 +27,7 @@
 		<member name="master_track" type="SfxTrack" setter="set_master_track" getter="get_master_track">
 			The mixer track of a clip without one. Made by the editor for a new event; without one such a clip plays at unity.
 		</member>
-		<member name="name" type="StringName" setter="set_name" getter="get_name" default="&amp;&quot;&quot;">
+		<member name="event_name" type="StringName" setter="set_event_name" getter="get_event_name" default="&amp;&quot;&quot;">
 			The name the event is played by.
 		</member>
 		<member name="parameter_modulations" type="SfxParameterModulation[]" setter="set_parameter_modulations" getter="get_parameter_modulations" default="[]">

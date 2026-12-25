@@ -19,7 +19,7 @@ editor tools in GDScript. Every class below also has its reference in the editor
 | `SfxDerivedParameter` | A parameter computed from others (Expression + smoothing/derivative) |
 | `SfxParameterTrigger` | Starts/stops its event from a parameter (gate, cross, step, every) |
 | `SfxGeneratorPlayback` | Base of a synthesized clip (`AudioStreamGenerator`) |
-| `GndSfxServer` | Ticks every player on worker threads; made by the first player that needs it |
+| `GndSfxServer` | Ticks every player on worker threads: the `GndSfx` autoload the plugin adds, the Engine singleton `GndSfxServer` in game |
 | `SfxPlaybackRuntime` | The engine of one player, exposed for tests and tools |
 | `SfxStreamLoopSupport` | Loop helpers for WAV / Ogg Vorbis / MP3 |
 
@@ -127,7 +127,7 @@ either of the two.
 ## Threading
 
 ```
-frame N   _process ... every node ... GndSfxServerPoster (last)  -> post the tick
+frame N   _process ... every node ... GndSfxServerPoster (last)  -> post the tick   (GndSfx: the autoload)
           [render, physics of N+1 | worker threads tick the players]
 frame N+1 GndSfxServer._process (first): wait, copy what changed into the audio nodes
 ```
@@ -204,10 +204,27 @@ is dumped from `godot-double` into `extension_api.double.json` (not versioned).
   `Array[SfxClip]` etc.
 - `SfxGeneratorPlayback` subclasses rename `create_state` / `update` / `cleanup` to `_create_state` /
   `_update` / `_cleanup`.
-- There is no `GndSfxServer` autoload any more (the plugin removes the old one).
+- The old `GndSfxServer` autoload of the GDScript version goes (the plugin removes it); 0.4.0 has
+  its own, `GndSfx` (see below).
 - An `SfxEvent` made in code has no `master_track` (the editor makes one for a new event): a clip
   without a track then plays at unity.
 - Resource arrays (`clips`, `events`, …) must be assigned, not changed in place.
+
+## Moving to 0.4.0
+
+- **Names (breaking).** `SfxEvent.name` is `event_name`, `SfxParameter.name` and
+  `SfxDerivedParameter.name` are `parameter_name`: Godot 4.8 binds no `set_name`/`get_name` over
+  `Resource`'s, so the old ones went to `resource_name` and no event was ever found. A bank saved
+  before has `name = &"…"` in its events and parameters: rename the key in the `.tres` files
+  (nothing reads the old one).
+- **The server (breaking).** No player makes a server on the fly any more: the plugin adds the
+  `GndSfx` autoload (`addons/gnd_sfx/gnd_sfx_server.tscn`), also in a project it was enabled in
+  before (as the editor opens). In game it is the Engine singleton `GndSfxServer`. Without it
+  nothing is played, and the first player to play says so once.
+- Built against Godot 4.8 (`compatibility_minimum = "4.8"`).
+- `SfxClip.fade_at_length` (new, off by default): a looping timeline clip cut short by its `length`
+  fades out through its `fade_out_curve` towards that end, as a one-shot does; a clip at that
+  `offset` then plays the ending - a loop and its end timed by the bank alone.
 
 ## Behaviour changes
 

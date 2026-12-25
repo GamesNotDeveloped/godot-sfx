@@ -15,9 +15,13 @@ run/main_scene="uid://d2cr80qc8bg4w"
 config/features=PackedStringArray("4.6", "Forward Plus")
 config/icon="res://icon.svg"
 
+[autoload]
+
+GndSfx="*res://addons/gnd_sfx/gnd_sfx_server.tscn"
+
 [editor_plugins]
 
-enabled=PackedStringArray()
+enabled=PackedStringArray("res://addons/gnd_sfx/plugin.cfg")
 
 [physics]
 

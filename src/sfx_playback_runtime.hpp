@@ -123,6 +123,8 @@ private:
         double automation_current_gain = 1.0, automation_release_gain = 1.0;
     };
 
+    static bool fades_to_end(const Voice &p_voice, const Slot &p_slot);
+
     struct Derived {
         int index = -1;
         Ref<SfxDerivedParameter> resource;
