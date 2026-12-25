@@ -6,6 +6,7 @@ const BUS := &"SfxTest"
 const SETTING := "gnd_sfx/occlusion"
 
 var capture: AudioEffectCapture
+var ears: SfxOcclusionListener3D
 
 
 func before_each() -> void:
@@ -15,6 +16,9 @@ func before_each() -> void:
     AudioServer.set_bus_name(AudioServer.bus_count - 1, BUS)
     AudioServer.add_bus_effect(AudioServer.bus_count - 1, capture)
     add_child_autofree(Camera3D.new())
+    ears = SfxOcclusionListener3D.new()
+    ears.make_current()
+    add_child_autofree(ears)
 
 
 func after_each() -> void:
@@ -184,7 +188,10 @@ func test_occlusion_listener_is_where_the_rays_go_and_nothing_else() -> void:
     assert_lt(await _level(), clear - 20.0)
     other.free()
     await _wait(0.6)
-    assert_almost_eq(await _level(), clear, 0.2, "None: from the listener again")
+    assert_almost_eq(await _level(), clear, 0.2, "None: nothing is looked for")
+    _wall(-3.0, Vector3(12, 12, 0.5))
+    await _wait(0.6)
+    assert_almost_eq(await _level(), clear, 0.2, "Not even a wall before the camera")
 
 
 ## A shutter sliding down before the sound: the lows sink step by step, none of the steps a jump

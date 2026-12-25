@@ -20,7 +20,7 @@ editor tools in GDScript. Every class below also has its reference in the editor
 | `SfxDerivedParameter` | A parameter computed from others (Expression + smoothing/derivative) |
 | `SfxParameterTrigger` | Starts/stops its event from a parameter (gate, cross, step, every) |
 | `SfxGeneratorPlayback` | Base of a synthesized clip (`AudioStreamGenerator`) |
-| `SfxOcclusionListener3D` | Where walls are looked for from, when not from the listener |
+| `SfxOcclusionListener3D` | Where walls between it and the sounds are looked for from |
 | `GndSfxServer` | The Engine singleton that plays every player |
 | `SfxMixer` | The mixer, exposed for tests and tools: renders a runtime offline |
 | `SfxPlaybackRuntime` | The engine of one player, exposed for tests and tools |
@@ -154,15 +154,17 @@ draws the first region.
 
 ## Occlusion
 
-With `gnd_sfx/occlusion` on, what is solid between a playing `SfxPlayer3D` and its listener muffles
-it: hidden as a whole it is about 6 dB quieter, with less treble. The effect grows with the share
-that is hidden: 16 points over a disc of `SfxPlayer3D.occlusion_radius` (1 m; 0: one point, all or
-nothing) are looked at, so a door that shuts muffles the sound as it goes. Keep the radius within the
-depth of thin walls, or a part of the sound shows past them. Bodies on the layers of `gnd_sfx/occlusion_mask` count,
-looked for every 100 ms; a shape that holds the source or the ear itself does not. The rays go to the
-listener; where that is not what should be behind the wall (a camera far from the hero), an
-`SfxOcclusionListener3D` made current (`make_current()`) is where they go in its viewport. Off by
-default, and never in the editor.
+With `gnd_sfx/occlusion` on, what is solid between a playing `SfxPlayer3D` and the current
+`SfxOcclusionListener3D` of its viewport (`make_current()`) muffles it: hidden as a whole it is about
+6 dB quieter, with less treble. Without such a node nothing is looked for: put one at the camera or in
+the hero's head. Loudness and direction still follow the `AudioListener3D` or the camera.
+
+The effect grows with the share that is hidden: 16 points over a disc of
+`SfxPlayer3D.occlusion_radius` (1 m; 0: one point, all or nothing) are looked at, so a door that shuts
+muffles the sound as it goes. Keep the radius within the depth of thin walls, or a part of the sound
+shows past them. Bodies on the layers of `gnd_sfx/occlusion_mask` count; a shape that holds the sound
+or the listener itself does not. Each sound is looked at about every 100 ms, with one query when
+nothing is near its way and with rays only when something is. Off by default, never in the editor.
 
 ## Mixing and threading
 

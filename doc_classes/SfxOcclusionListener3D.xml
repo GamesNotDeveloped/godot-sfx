@@ -4,7 +4,7 @@
 		Where walls between a sound and its hearer are looked for from.
 	</brief_description>
 	<description>
-		With [code]gnd_sfx/occlusion[/code] on, the rays from every [SfxPlayer3D] go to the current one of its viewport instead of the listener: to the hero's head, say, while the listener stays at the camera. Loudness and direction still follow the listener.
+		With [code]gnd_sfx/occlusion[/code] on, the rays from every [SfxPlayer3D] go to the current one of its viewport; without one nothing is muffled. Put it at the camera, or in the hero's head while the listener stays at the camera. Loudness and direction still follow the listener.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -12,7 +12,7 @@
 		<method name="clear_current">
 			<return type="void" />
 			<description>
-				The rays go to the listener again.
+				Nothing is looked for in its viewport until another is made current.
 			</description>
 		</method>
 		<method name="is_current" qualifiers="const">

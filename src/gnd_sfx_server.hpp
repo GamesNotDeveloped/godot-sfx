@@ -15,6 +15,8 @@
 
 #include "sfx_mixer.hpp"
 
+#include <godot_cpp/classes/box_shape3d.hpp>
+#include <godot_cpp/classes/physics_shape_query_parameters3d.hpp>
 #include <godot_cpp/classes/thread.hpp>
 
 namespace godot {
@@ -54,6 +56,8 @@ private:
     };
     HashMap<uint64_t, OcclusionListener> occlusion_listeners; // by viewport, the current one
     uint64_t frame_at = 0;
+    Ref<BoxShape3D> way_box; // from a sound to its occlusion listener
+    Ref<PhysicsShapeQueryParameters3D> way_query;
     uint32_t occlusion_turn = 0; // whose turn it is to be looked at, in `live`
     int max_real_voices = 128;
     double panning_strength = 0.5;

@@ -81,6 +81,8 @@ void GndSfxServer::start() {
         return; // a tool of the engine, no game
     }
     tree->connect("physics_frame", callable_mp(this, &GndSfxServer::physics_frame));
+    way_box.instantiate();
+    way_query.instantiate();
     get_bus("Master");
     running = true;
     thread.instantiate();
@@ -99,6 +101,8 @@ void GndSfxServer::stop() {
         memdelete(master); // and the others with it
     }
     outputs.clear();
+    way_box.unref();
+    way_query.unref();
     // the audio thread's next turn lets go of their streams; nothing else waits for it
     float burst = mixer->get_voices().burst.load();
     OS::get_singleton()->delay_usec(int32_t((burst > 0.0f ? burst : 4096.0f) * 1.2e6 / AudioServer::get_singleton()->get_mix_rate()) + 5000);
@@ -317,8 +321,8 @@ bool GndSfxServer::is_occlusion_listener(const Viewport *p_viewport, const Node 
     return listener && listener->node == ObjectID(p_node->get_instance_id());
 }
 
-// Whether something solid stands between a player and its listener (the viewport's
-// SfxOcclusionListener3D, else the one it is heard by). A ray does not see the shape it
+// How much of a player something solid hides from the viewport's SfxOcclusionListener3D; without
+// one nothing is looked for. A ray does not see the shape it
 // starts in, so one goes each way: what holds the sound (a door's own slab) or the listener (the
 // hero's body) is met by one of them only and is no wall; a wall is entered before it is left
 bool GndSfxServer::occlude(Player *p_player) {
@@ -329,8 +333,12 @@ bool GndSfxServer::occlude(Player *p_player) {
     if (!viewport || !p_player->spatial || !p_player->listened || since < OCCLUSION_INTERVAL || (limit > 0.0 && p_player->distance > limit)) {
         return false;
     }
-    const OcclusionListener *nearer = occlusion_listeners.getptr(p_player->viewport);
-    Vector3 ear = nearer ? nearer->position : p_player->listener.origin;
+    const OcclusionListener *listener = occlusion_listeners.getptr(p_player->viewport);
+    if (!listener) {
+        p_player->occluded = 0.0;
+        return false;
+    }
+    Vector3 ear = listener->position;
     PhysicsDirectSpaceState3D *space = viewport->find_world_3d()->get_direct_space_state();
     Ref<PhysicsRayQueryParameters3D> query = PhysicsRayQueryParameters3D::create(here, ear, occlusion_mask);
     auto hit = [&](const Vector3 &p_from, const Vector3 &p_to) {
@@ -345,7 +353,14 @@ bool GndSfxServer::occlude(Player *p_player) {
     // points spread evenly over a disc that faces the ear, the source itself the first of them
     Vector3 way = here.direction_to(ear);
     Vector3 side = way.cross(Math::abs(way.y) < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0)).normalized(), up = side.cross(way);
-    int samples = p_player->occlusion_radius > 0.0 ? OCCLUSION_SAMPLES : 1, reached = 0, hidden = 0;
+    // one question first: is there anything at all along the way
+    double width = MAX(p_player->occlusion_radius, 0.01) * 2.0;
+    way_box->set_size(Vector3(width, width, MAX(here.distance_to(ear), 0.01)));
+    way_query->set_shape(way_box);
+    way_query->set_collision_mask(occlusion_mask);
+    way_query->set_transform(Transform3D(Basis(side, up, way), (here + ear) / 2.0));
+    bool open = way.is_zero_approx() || space->intersect_shape(way_query, 1).is_empty();
+    int samples = open ? 0 : p_player->occlusion_radius > 0.0 ? OCCLUSION_SAMPLES : 1, reached = 0, hidden = 0;
     for (int i = 0; i < samples; i++) {
         double radius = p_player->occlusion_radius * Math::sqrt(double(i) / OCCLUSION_SAMPLES), angle = i * 2.399963; // the golden angle
         Vector3 point = here + side * (radius * Math::cos(angle)) + up * (radius * Math::sin(angle));
@@ -355,7 +370,7 @@ bool GndSfxServer::occlude(Player *p_player) {
         reached++;
         hidden += blocked(point, ear);
     }
-    p_player->occluded = double(hidden) / reached;
+    p_player->occluded = open ? 0.0 : double(hidden) / reached;
     if (since > OCCLUSION_INTERVAL * 3) { // it begins to play: as it is, not on its way there
         p_player->occlusion = p_player->occluded;
         p_player->moved = true;
