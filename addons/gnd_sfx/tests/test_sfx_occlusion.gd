@@ -213,10 +213,10 @@ func test_closing_shutter_muffles_as_it_goes() -> void:
     assert_almost_eq(drops[-1], 6.0, 1.5, "Shut")
 
 
-func test_no_radius_is_all_or_nothing() -> void:
+func test_single_ray_is_all_or_nothing() -> void:
     _switch(true)
-    var player := await _play(100.0)
-    player.occlusion_radius = 0.0
+    await _play(100.0)
+    ears.mode = SfxOcclusionListener3D.SINGLE_RAY
     var shutter := _wall(-3.0, Vector3(8, 4, 0.2))
     shutter.position.y = 2.1
     await _wait()
@@ -235,3 +235,41 @@ func test_wall_at_the_sound_hides_it_whole() -> void:
     _wall(-5.7, Vector3(12, 12, 0.2))
     await _wait()
     assert_almost_eq(clear - await _level(), 6.0, 1.5)
+
+
+## How much a wall takes off a 100 Hz tone with the rays as they are set now
+func _drop(clear: float) -> float:
+    await _wait()
+    return clear - await _level()
+
+
+## A pillar, narrow across x and deep along y, the sound past it: a disc along the pillar is hidden
+## whole, one across it only in part, and so is a sphere
+func test_disc_plane_and_sphere() -> void:
+    _switch(true)
+    await _play(100.0)
+    var clear := await _level()
+    _wall(-5.0, Vector3(0.5, 8, 0.2))
+    ears.disc_normal = Vector3.RIGHT
+    assert_almost_eq(await _drop(clear), 6.0, 1.0, "The disc in the pillar's own plane")
+    ears.disc_normal = Vector3.UP
+    assert_between(await _drop(clear), 1.0, 4.5, "Across it")
+    ears.disc_normal = Vector3.ZERO
+    assert_between(await _drop(clear), 1.0, 4.5, "Facing the listener")
+    ears.shape = SfxOcclusionListener3D.SPHERE
+    assert_between(await _drop(clear), 1.0, 5.0, "In a sphere")
+
+
+func test_arc_looks_at_its_part_only() -> void:
+    _switch(true)
+    await _play(100.0)
+    var clear := await _level()
+    _wall(-3.0, Vector3(8, 8, 0.2)).position.y = 4.05 # over the sound's middle, its upper half hidden
+    ears.ray_count = 32
+    ears.arc = 90.0
+    for shape in [SfxOcclusionListener3D.DISC, SfxOcclusionListener3D.SPHERE]:
+        ears.shape = shape
+        ears.arc_direction = Vector3.UP
+        assert_gt(await _drop(clear), 4.5, "Up: hidden, shape %d" % shape)
+        ears.arc_direction = Vector3.DOWN
+        assert_almost_eq(await _drop(clear), 0.0, 0.3, "Down: in the open, shape %d" % shape)

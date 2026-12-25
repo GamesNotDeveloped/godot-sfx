@@ -149,7 +149,7 @@
 			How many voices the player may use at once. A new voice beyond it steals one: a releasing voice first, then a one-shot, then the oldest.
 		</member>
 		<member name="occlusion_radius" type="float" setter="set_occlusion_radius" getter="get_occlusion_radius" default="1.0">
-			How big the sound is, in meters, to what stands in its way: with [code]gnd_sfx/occlusion[/code] on, it is muffled by the share of it that is hidden. 0 is one point, all or nothing. Keep it within the depth of thin walls, or a part of the sound shows past them.
+			How big the sound is, in meters, to what stands in its way: with [code]gnd_sfx/occlusion[/code] on, it is muffled by the share of it that is hidden. Something narrower than the sound hides less of it the farther the listener is. How it is looked at is set on [SfxOcclusionListener3D].
 		</member>
 		<member name="panning_strength" type="float" setter="set_panning_strength" getter="get_panning_strength" default="1.0">
 			[member AudioStreamPlayer3D.panning_strength] of every voice.

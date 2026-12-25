@@ -14,6 +14,7 @@
 // The first two meet under SfxLock; the third never waits for anyone.
 
 #include "sfx_mixer.hpp"
+#include "sfx_occlusion_rays.hpp"
 
 #include <godot_cpp/classes/box_shape3d.hpp>
 #include <godot_cpp/classes/physics_shape_query_parameters3d.hpp>
@@ -53,6 +54,7 @@ private:
     struct OcclusionListener {
         ObjectID node;
         Vector3 position;
+        SfxOcclusionRays rays;
     };
     HashMap<uint64_t, OcclusionListener> occlusion_listeners; // by viewport, the current one
     uint64_t frame_at = 0;
@@ -91,7 +93,6 @@ public:
     static constexpr const char *OCCLUSION_SETTING = "gnd_sfx/occlusion";
     static constexpr const char *OCCLUSION_MASK_SETTING = "gnd_sfx/occlusion_mask";
     static constexpr uint64_t OCCLUSION_INTERVAL = 100; // ms between two looks
-    static constexpr int OCCLUSION_SAMPLES = 16; // points of the sound looked at
     static constexpr double OCCLUSION_TIME = 0.15; // s from clear to behind a wall
     static constexpr const char *SINGLETON = "GndSfxServer";
 
@@ -117,7 +118,7 @@ public:
     void set_player_cut(Player *p_player, bool p_cut);
     void check_hard_cut(Player *p_player, Camera3D *p_camera = nullptr);
     // Its viewport's players are looked for from here (SfxOcclusionListener3D)
-    void set_occlusion_listener(const Viewport *p_viewport, const Node *p_node, const Vector3 &p_position);
+    void set_occlusion_listener(const Viewport *p_viewport, const Node *p_node, const Vector3 &p_position, const SfxOcclusionRays &p_rays);
     void clear_occlusion_listener(const Viewport *p_viewport, const Node *p_node);
     bool is_occlusion_listener(const Viewport *p_viewport, const Node *p_node) const;
     SfxMixer *get_mixer() const { return mixer.ptr(); }

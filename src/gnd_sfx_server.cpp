@@ -306,8 +306,8 @@ void GndSfxServer::place(Player *p_player, double p_delta) {
     p_player->occlusion = through;
 }
 
-void GndSfxServer::set_occlusion_listener(const Viewport *p_viewport, const Node *p_node, const Vector3 &p_position) {
-    occlusion_listeners[p_viewport->get_instance_id()] = OcclusionListener{ ObjectID(p_node->get_instance_id()), p_position };
+void GndSfxServer::set_occlusion_listener(const Viewport *p_viewport, const Node *p_node, const Vector3 &p_position, const SfxOcclusionRays &p_rays) {
+    occlusion_listeners[p_viewport->get_instance_id()] = OcclusionListener{ ObjectID(p_node->get_instance_id()), p_position, p_rays };
 }
 
 void GndSfxServer::clear_occlusion_listener(const Viewport *p_viewport, const Node *p_node) {
@@ -350,20 +350,18 @@ bool GndSfxServer::occlude(Player *p_player) {
         Dictionary in = hit(p_from, p_to), out = in.is_empty() ? in : hit(p_to, p_from);
         return !out.is_empty() && p_from.distance_to(out["position"]) >= p_from.distance_to(in["position"]) - 0.01;
     };
-    // points spread evenly over a disc that faces the ear, the source itself the first of them
     Vector3 way = here.direction_to(ear);
     Vector3 side = way.cross(Math::abs(way.y) < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0)).normalized(), up = side.cross(way);
     // one question first: is there anything at all along the way
-    double width = MAX(p_player->occlusion_radius, 0.01) * 2.0;
-    way_box->set_size(Vector3(width, width, MAX(here.distance_to(ear), 0.01)));
+    int samples = listener->rays.size(), reached = 0, hidden = 0;
+    double width = samples > 1 ? MAX(p_player->occlusion_radius, 0.01) * 2.0 : 0.02;
+    way_box->set_size(Vector3(width, width, here.distance_to(ear) + width));
     way_query->set_shape(way_box);
     way_query->set_collision_mask(occlusion_mask);
     way_query->set_transform(Transform3D(Basis(side, up, way), (here + ear) / 2.0));
     bool open = way.is_zero_approx() || space->intersect_shape(way_query, 1).is_empty();
-    int samples = open ? 0 : p_player->occlusion_radius > 0.0 ? OCCLUSION_SAMPLES : 1, reached = 0, hidden = 0;
-    for (int i = 0; i < samples; i++) {
-        double radius = p_player->occlusion_radius * Math::sqrt(double(i) / OCCLUSION_SAMPLES), angle = i * 2.399963; // the golden angle
-        Vector3 point = here + side * (radius * Math::cos(angle)) + up * (radius * Math::sin(angle));
+    for (int i = 0; !open && i < samples; i++) {
+        Vector3 point = here + listener->rays.point(i, p_player->occlusion_radius, way);
         if (i > 0 && blocked(here, point)) {
             continue; // behind a wall the sound stands at: not a part of it
         }

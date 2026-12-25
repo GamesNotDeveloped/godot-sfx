@@ -159,10 +159,22 @@ With `gnd_sfx/occlusion` on, what is solid between a playing `SfxPlayer3D` and t
 6 dB quieter, with less treble. Without such a node nothing is looked for: put one at the camera or in
 the hero's head. Loudness and direction still follow the `AudioListener3D` or the camera.
 
-The effect grows with the share that is hidden: 16 points over a disc of
-`SfxPlayer3D.occlusion_radius` (1 m; 0: one point, all or nothing) are looked at, so a door that shuts
-muffles the sound as it goes. Keep the radius within the depth of thin walls, or a part of the sound
-shows past them. Bodies on the layers of `gnd_sfx/occlusion_mask` count; a shape that holds the sound
+How closely it is looked for is set on the `SfxOcclusionListener3D`, for all sounds:
+
+| Property | Default | |
+|---|---|---|
+| `mode` | `VOLUMETRIC` | `SINGLE_RAY`: the sound's middle alone, all or nothing |
+| `ray_count` | 16 | points of the sound looked at |
+| `shape` | `DISC` | where they lie: over a `DISC` or in a `SPHERE` around the sound |
+| `disc_normal` | zero | the plane of the disc, in world space; zero: it faces the listener |
+| `arc` | 360 | degrees of the disc or the sphere used |
+| `arc_direction` | zero | the middle of that part, in world space; zero: towards the listener |
+
+The effect grows with the share of the points that is hidden, so a door that shuts muffles the sound
+as it goes. Their shape is `SfxPlayer3D.occlusion_radius` big (1 m): something narrower than that hides
+less of the sound the farther the listener is from it. In a level whose walls are thin across the
+plane it is played in, lay the disc in that plane (`disc_normal` across it), and no ray passes beside them.
+Bodies on the layers of `gnd_sfx/occlusion_mask` count; a shape that holds the sound
 or the listener itself does not. Each sound is looked at about every 100 ms, with one query when
 nothing is near its way and with rays only when something is. Off by default, never in the editor.
 

@@ -28,4 +28,38 @@
 			</description>
 		</method>
 	</methods>
+	<members>
+		<member name="arc" type="float" setter="set_arc" getter="get_arc" default="360.0">
+			Degrees of the disc or the sphere the points are taken from.
+		</member>
+		<member name="arc_direction" type="Vector3" setter="set_arc_direction" getter="get_arc_direction" default="Vector3(0, 0, 0)">
+			The middle of that part, in world space. Zero: towards the listener.
+		</member>
+		<member name="disc_normal" type="Vector3" setter="set_disc_normal" getter="get_disc_normal" default="Vector3(0, 0, 0)">
+			The normal of the plane the [constant DISC] lies in, in world space. Zero: the disc faces the listener.
+		</member>
+		<member name="mode" type="int" setter="set_mode" getter="get_mode" enum="SfxOcclusionListener3D.Mode" default="1">
+			Whether one ray decides, or the share of [member ray_count] of them.
+		</member>
+		<member name="ray_count" type="int" setter="set_ray_count" getter="get_ray_count" default="16">
+			How many points of a sound are looked at in [constant VOLUMETRIC].
+		</member>
+		<member name="shape" type="int" setter="set_shape" getter="get_shape" enum="SfxOcclusionListener3D.Shape" default="0">
+			Where those points lie. How far from the sound's middle is [member SfxPlayer3D.occlusion_radius].
+		</member>
+	</members>
+	<constants>
+		<constant name="SINGLE_RAY" value="0" enum="Mode">
+			The sound's middle alone: heard clear or muffled in full.
+		</constant>
+		<constant name="VOLUMETRIC" value="1" enum="Mode">
+			Muffled by the share of the points that is hidden.
+		</constant>
+		<constant name="DISC" value="0" enum="Shape">
+			Over a disc around the sound.
+		</constant>
+		<constant name="SPHERE" value="1" enum="Shape">
+			In a sphere around the sound.
+		</constant>
+	</constants>
 </class>
