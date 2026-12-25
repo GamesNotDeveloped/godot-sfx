@@ -85,12 +85,13 @@ func test_player_out_of_the_tree_is_not_asked_for_its_place() -> void:
     camera.make_current()
     var player: SfxPlayer3D = autofree(SfxPlayer3D.new())
     player.bank = _bank()
+    player.bus = BUS
     player.play(&"loop")
+    assert_eq(await _heard(), Vector2.ZERO, "Out of the tree it is silent")
     for i in 3:
         camera.position.x += 500.0 # looked at again at once: hard_cut_check_distance
         await get_tree().process_frame
     camera.position = Vector3.ZERO
-    player.bus = BUS
     add_child(player)
     player.play(&"loop")
     assert_gt((await _heard()).x, 0.1, "In the tree it is heard")
@@ -221,3 +222,102 @@ func _treble(player: Node3D, play: Callable) -> float:
     player.free()
     await _wait()
     return linear_to_db(sqrt(power / maxi(frames.size(), 1)))
+
+
+func _camera() -> Camera3D:
+    var camera := Camera3D.new()
+    add_child_autofree(camera)
+    camera.make_current()
+    return camera
+
+
+## A recording that ends in the last frames of a block, unheard: its voice comes back all the same
+func test_unheard_one_shots_give_their_voices_back() -> void:
+    _camera()
+    var stream := AudioStreamWAV.new()
+    stream.format = AudioStreamWAV.FORMAT_16_BITS
+    stream.mix_rate = 32000
+    stream.data = SfxTestFixtures.make_wav(0.1).data.slice(0, 1450) # 999.1 frames of 44100 Hz: 25 before a multiple of 256
+    var clip := SfxClip.new()
+    clip.stream = stream
+    var bank := SfxBank.new()
+    bank.events = [SfxTestFixtures.make_event(&"shot", [clip])]
+    var player := SfxPlayer3D.new()
+    player.max_distance = 1
+    player.max_tracks = 32
+    player.position.z = -50.0
+    player.bank = bank
+    add_child_autofree(player)
+    for i in 40:
+        for k in 16:
+            player.play(&"shot")
+        await _wait(0.02 + randf() * 0.01)
+    await _wait()
+    assert_eq(GndSfxServer.get_stats().held, 0)
+
+
+func test_as_many_equal_voices_as_there_is_room_for_are_mixed() -> void:
+    ProjectSettings.set_setting("gnd_sfx/max_real_voices", 8)
+    var players := []
+    for i in 12:
+        players.append(_add(SfxPlayer.new()))
+        players[-1].play(&"loop")
+    await _wait()
+    assert_eq(GndSfxServer.get_stats().audible, 8)
+    ProjectSettings.set_setting("gnd_sfx/max_real_voices", 128)
+
+
+func test_finished_waits_for_what_has_begun_meanwhile() -> void:
+    var player: SfxPlayer = _add(SfxPlayer.new())
+    watch_signals(player)
+    player.play(&"loop")
+    await _wait()
+    player.stop(&"loop", true)
+    player.play(&"loop")
+    await _wait()
+    assert_signal_not_emitted(player, "finished")
+    player.stop(&"loop", true)
+    await _wait()
+    assert_signal_emit_count(player, "finished", 1)
+
+
+func test_player_with_a_place_but_no_viewport_is_silent() -> void:
+    _camera()
+    var player: RID = GndSfxServer.player_create()
+    GndSfxServer.player_set_bus(player, BUS)
+    GndSfxServer.player_set_bank(player, _bank())
+    GndSfxServer.player_set_viewport(player, get_viewport())
+    GndSfxServer.player_set_transform(player, Transform3D())
+    GndSfxServer.player_play(player, &"loop")
+    assert_gt((await _heard()).x, 0.1)
+    GndSfxServer.player_set_viewport(player, null)
+    assert_eq(await _heard(), Vector2.ZERO)
+    GndSfxServer.player_free(player)
+
+
+func test_hard_cut_switched_off_lets_it_play_again() -> void:
+    _camera()
+    var player: SfxPlayer3D = SfxPlayer3D.new()
+    player.position.z = -2000.0
+    player.attenuation_model = 3
+    _add(player)
+    player.play(&"loop")
+    assert_false(player.is_playing(&"loop"), "Too far")
+    player.hard_cut_enabled = false
+    player.play(&"loop")
+    assert_gt((await _heard()).x, 0.1)
+
+
+func test_recording_changed_in_place_is_decoded_anew() -> void:
+    var player: SfxPlayer = _add(SfxPlayer.new())
+    var stream: AudioStreamWAV = player.bank.events[0].clips[0].stream
+    player.play(&"loop")
+    var before := (await _heard()).x
+    var data := stream.data
+    data.fill(0)
+    stream.data = data
+    GndSfxServer.recordings_reload()
+    player.stop(&"loop", true)
+    player.play(&"loop")
+    assert_gt(before, 0.1)
+    assert_eq(await _heard(), Vector2.ZERO)

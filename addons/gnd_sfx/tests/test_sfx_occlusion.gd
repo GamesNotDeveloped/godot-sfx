@@ -439,3 +439,30 @@ func test_occluder_switched_off_is_not_there() -> void:
         assert_almost_eq(await _level(), clear, 0.1, "Off")
         wall.enabled = true
         assert_almost_eq(await _drop(clear), 6.0, 1.0, "On")
+
+
+func test_material_that_takes_the_lows_only() -> void:
+    _switch(true)
+    for hz: float in [100.0, 6000.0]:
+        var player := await _play(hz)
+        var clear := await _level()
+        var wall := _wall(-3.0, Vector3(8, 8, 0.2))
+        wall.material = _material(0.1, 0.8)
+        assert_almost_eq(await _drop(clear), 20.0 if hz < 800.0 else 1.9, 1.0, "%d Hz" % int(hz))
+        wall.free()
+        player.free()
+
+
+func test_small_and_flat_scales() -> void:
+    _switch(true)
+    var player := await _play(100.0)
+    player.position.z = -3.0
+    ears.position.z = 3.0
+    await _wait()
+    var clear := await _level()
+    var wall := _wall(-1.0, Vector3(800, 800, 20))
+    wall.scale = Vector3.ONE * 0.01
+    assert_almost_eq(await _drop(clear), 6.0, 1.0, "Imported small, it stands there all the same")
+    GndSfxServer.occluder_set_transform(wall.get_occluder(), Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+    await _wait()
+    assert_almost_eq(await _level(), clear, 0.1, "Scaled to nothing, it is nowhere")

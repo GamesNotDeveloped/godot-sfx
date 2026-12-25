@@ -54,6 +54,10 @@ int SfxMixer::get_bus(const StringName &p_name, bool *r_added) {
 
 // --- Recordings --------------------------------------------------------------------------------
 
+void SfxMixer::forget_sources() {
+    sources.clear();
+}
+
 // Decodes outside the lock (it takes its time), then hands the result over
 void SfxMixer::prepare(SfxMixerClient *p_client, const Ref<SfxEvent> &p_event) {
     p_event->each_clip([&](const Ref<SfxClip> &p_clip) {
@@ -289,7 +293,6 @@ void SfxMixer::start(SfxMixerClient *p_client, int p_slot, int64_t p_now) {
         command.ring = &voice.feed->ring;
     }
     free_ids.resize(free_ids.size() - 1);
-    voice.used = true;
     voice.client = p_client;
     voice.slot = p_slot;
     command.bus = p_client->bus;
@@ -398,7 +401,7 @@ SfxPan SfxMixer::pan_of(const SfxMixerClient *p_client, const Slot &p_slot) cons
         attenuation.max_distance = p_slot.spatial_max_distance >= 0.0 ? p_slot.spatial_max_distance : attenuation.max_distance;
     }
     SfxPan pan = sfx_spatial_pan(attenuation, p_client->transform.xform(p_slot.spatial_override ? p_slot.spatial_position : Vector3()), p_client->listener);
-    pan.low = p_client->low;
+    pan.low = MAX(p_client->low, p_client->high * 0.001f); // the highs are made out of it (SfxVoiceMixer::Shelf)
     pan.high = p_client->high;
     return pan;
 }
@@ -543,6 +546,7 @@ Dictionary SfxMixer::get_stats() const {
     stats["audible"] = voices.audible.load();
     stats["late"] = voices.late.load();
     stats["underruns"] = voices.underruns.load();
+    stats["held"] = ids_ready ? SfxVoiceMixer::MAX_VOICES - int(free_ids.size()) : 0;
     stats["refused"] = refused;
     stats["lookahead"] = double(MAX(reached - voices.get_clock(), int64_t(0))) / mix_rate;
     int64_t bytes = 0;

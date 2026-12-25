@@ -53,7 +53,6 @@ public:
         uint32_t play_serial = 0, applied_play_serial = 0;
         double volume_db = 0.0, pitch_scale = 1.0;
         double doppler = 1.0; // set by SfxMixer, on top of the pitch
-        bool wants_generator = false;
         bool spatial_override = false;
         Vector3 spatial_position;
         int spatial_attenuation_model = 0;
@@ -260,6 +259,7 @@ public:
     void update(double p_delta);
     void clear();
     bool requires_process() const;
+    bool is_idle() const { return voices.empty() && instances.empty(); }
     bool consume_finished();
     void handle_slot_finished(int p_slot);
     // For tests and tools: what the runtime holds, as dictionaries

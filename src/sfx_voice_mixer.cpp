@@ -92,16 +92,20 @@ void SfxVoiceMixer::choose_audible() {
     }
     int limit = max_real_voices.load(std::memory_order_relaxed);
     float threshold = 0.0f;
+    int ties = 0; // of the voices just as loud as the threshold, how many there is still room for
     if (count > limit) {
         std::nth_element(loudness.get(), loudness.get() + limit, loudness.get() + count, [](float a, float b) { return a > b; });
         threshold = loudness[limit];
+        ties = int(std::count(loudness.get(), loudness.get() + limit, threshold));
     }
     int heard = 0;
     for (int i = 0; i < MAX_VOICES; i++) {
         Voice &voice = voices[i];
         if (voice.used) {
-            voice.weight_target = count <= limit || voice.loudness() > threshold ? 1.0f : 0.0f;
-            heard += voice.weight_target > 0.0f && !voice.ended && !voice.paused;
+            bool plays = !voice.ended && !voice.paused;
+            bool chosen = count <= limit || voice.loudness() > threshold || (plays && voice.loudness() == threshold && ties-- > 0);
+            voice.weight_target = chosen ? 1.0f : 0.0f;
+            heard += chosen && plays;
         }
     }
     playing.store(count, std::memory_order_relaxed);
@@ -226,7 +230,9 @@ void SfxVoiceMixer::skip_segment(Voice &r_voice, int p_index, int p_frames) {
     r_voice.low.skip(p_frames);
     r_voice.high.skip(p_frames);
     advance(r_voice, p_frames * r_voice.rate);
-    step_edge(r_voice, p_index, p_frames);
+    if (step_edge(r_voice, p_index, p_frames) && r_voice.ended && r_voice.stopping) {
+        release(r_voice, p_index);
+    }
 }
 
 void SfxVoiceMixer::advance(Voice &r_voice, double p_frames) {
@@ -308,7 +314,7 @@ void SfxVoiceMixer::render_segment(Voice &r_voice, int p_index, SfxStereo *r_out
     if (filtered) {
         double rate = mix_rate.load(std::memory_order_relaxed), level = r_voice.gain.value * std::hypot(r_voice.left.value, r_voice.right.value);
         r_voice.distance.tune(SHELF_HZ, Math::db_to_linear((1.0 - MIN(1.0, level)) * SHELF_DB), rate);
-        r_voice.wall.tune(OCCLUDED_HZ, std::sqrt(CLAMP(r_voice.high.value / MAX(r_voice.low.value, 0.001f), 0.001f, 1.0f)), rate); // the engine's formula squares it
+        r_voice.wall.tune(OCCLUDED_HZ, std::sqrt(CLAMP(r_voice.high.value / MAX(r_voice.low.value, 1e-6f), 0.001f, 1000.0f)), rate); // the engine's formula squares it
         r_voice.high.skip(p_frames);
     }
     double edge = r_voice.ring ? 0.0 : double(r_voice.loop ? r_voice.loop_end : r_voice.pcm->frames);

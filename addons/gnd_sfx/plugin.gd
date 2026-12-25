@@ -19,9 +19,15 @@ func _enter_tree() -> void:
     add_inspector_plugin(_automation_inspector_plugin)
     _occluder_gizmo_plugin = SfxOccluderGizmoPlugin.new()
     add_node_3d_gizmo_plugin(_occluder_gizmo_plugin)
+    EditorInterface.get_resource_filesystem().resources_reimported.connect(_on_resources_reimported)
+
+
+func _on_resources_reimported(_paths: PackedStringArray) -> void:
+    GndSfxServer.recordings_reload()
 
 
 func _exit_tree() -> void:
+    EditorInterface.get_resource_filesystem().resources_reimported.disconnect(_on_resources_reimported)
     if _automation_inspector_plugin:
         remove_inspector_plugin(_automation_inspector_plugin)
         _automation_inspector_plugin = null

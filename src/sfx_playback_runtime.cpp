@@ -171,7 +171,6 @@ void SfxPlaybackRuntime::Slot::reset(bool p_clear_stream, double p_now) {
     apply_pitch(1.0, p_now);
     apply_gain(0.0);
     clear_spatial();
-    wants_generator = false;
     if (p_clear_stream) {
         swap_stream(Ref<AudioStream>());
     }
@@ -824,7 +823,6 @@ bool SfxPlaybackRuntime::start_voice(Instance *p_instance, const Ref<SfxClip> &p
 
     Slot &slot = slots[slot_index];
     slot.apply_pitch(1.0, clock);
-    slot.wants_generator = generator;
     voices.push_back(std::make_unique<Voice>());
     Voice *voice = voices.back().get();
     voice->slot = slot_index;

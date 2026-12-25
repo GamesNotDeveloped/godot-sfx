@@ -161,7 +161,7 @@ private:
         float edge = 1.0f;
         float weight = 1.0f, weight_target = 1.0f; // 0: virtual, it only keeps its place
         Shelf distance, wall;
-        float loudness() const { return gain.peak() * MAX(left.peak(), right.peak()) * low.peak(); }
+        float loudness() const { return gain.peak() * MAX(left.peak(), right.peak()) * MAX(low.peak(), high.peak()); }
     };
 
     std::unique_ptr<Voice[]> voices{ new Voice[MAX_VOICES] };

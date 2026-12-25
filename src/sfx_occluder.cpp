@@ -92,9 +92,11 @@ void SfxOccluder::read_shape() {
 }
 
 void SfxOccluder::read_transform() {
-    bool flat = Math::is_zero_approx(transform.basis.determinant());
-    inverse = flat ? Transform3D() : transform.affine_inverse();
-    bounds = flat ? AABB() : transform.xform(shape_bounds).grow(0.001); // scaled to nothing: nowhere
+    solid = !(planes.is_empty() && triangles.is_empty()) && Math::abs(transform.basis.determinant()) > 1e-20;
+    if (solid) {
+        inverse = transform.affine_inverse();
+        bounds = transform.xform(shape_bounds).grow(0.001);
+    }
 }
 
 bool SfxOccluder::crosses_body(const Vector3 &p_from, const Vector3 &p_to) const {

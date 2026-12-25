@@ -145,7 +145,9 @@ void GndSfxServer::frame() {
             place(player, delta);
             if (player->finished_at >= 0 && heard >= player->finished_at) {
                 player->finished_at = -1;
-                finished.push_back(player->finished);
+                if (player->runtime->is_idle()) { // else something else has begun meanwhile
+                    finished.push_back(player->finished);
+                }
             }
             if (!mixer->is_active(player) && player->finished_at < 0) {
                 player->live = false;
@@ -176,6 +178,21 @@ void GndSfxServer::look_around() {
     for (uint32_t i = 0; occlusion && looks > 0 && i < live.size(); i++) {
         occlusion_turn = (occlusion_turn + 1) % live.size();
         looks -= occlude(live[occlusion_turn]);
+    }
+}
+
+// The recordings themselves have changed (imported again): they are decoded anew
+void GndSfxServer::recordings_reload() {
+    List<RID> players = owned_players();
+    {
+        SfxLock lock;
+        mixer->forget_sources();
+        for (const RID &player : players) {
+            player_owner.get_or_null(player)->sources.clear();
+        }
+    }
+    for (const RID &player : players) {
+        prepare_bank(player_owner.get_or_null(player));
     }
 }
 
@@ -362,6 +379,8 @@ void GndSfxServer::player_set_param(const RID &p_player, PlayerParam p_param, do
             break;
         case PLAYER_PARAM_HARD_CUT_ENABLED:
             player->hard_cut = p_value > 0.0;
+            player->distance_cut = player->distance_cut && player->hard_cut;
+            update_cut(player);
             break;
         case PLAYER_PARAM_OCCLUSION_ENABLED:
             player->occlusion_enabled = p_value > 0.0;
@@ -566,7 +585,9 @@ static Node3D *ear_of(Viewport *p_viewport) {
 // Where it is heard from, and how: once per frame, and as it begins (no time gone by)
 void GndSfxServer::place(Player *p_player, double p_delta) {
     Viewport *viewport = Object::cast_to<Viewport>(ObjectDB::get_instance(p_player->viewport));
-    if (!p_player->spatial || !viewport) {
+    if (!p_player->spatial || !viewport) { // a place, but no one to hear it there
+        p_player->moved = p_player->moved || p_player->listened;
+        p_player->listened = false;
         return;
     }
     Node3D *ear = ear_of(viewport);
@@ -794,7 +815,7 @@ void GndSfxServer::find_near(const ObjectID &p_world, const AABB &p_region) {
     near.clear();
     near_triangles.clear();
     for (const SfxOccluder *occluder : occluders) {
-        if (!occluder->enabled || !(occluder->world == p_world) || !occluder->bounds.intersects(p_region)) {
+        if (!occluder->enabled || !occluder->solid || !(occluder->world == p_world) || !occluder->bounds.intersects(p_region)) {
             continue;
         }
         uint32_t begin = near_triangles.size();
@@ -879,7 +900,7 @@ void GndSfxServer::update_cut(Player *p_player) {
     }
     SfxLock lock;
     begin(p_player);
-    p_player->runtime->set_triggers_enabled(!cut);
+    p_player->runtime->set_triggers_enabled(!cut && !editor());
     if (cut) {
         p_player->runtime->clear();
     }
@@ -915,12 +936,11 @@ void GndSfxServer::check_hard_cuts(double p_delta) {
     hard_cut_camera = id;
     hard_cut_position = position;
     for (Player *player : live) {
-        check_hard_cut(player, camera);
+        check_hard_cut(player); // from its own viewport's camera
     }
 }
 
 void GndSfxServer::_bind_methods() {
-    ClassDB::bind_method(D_METHOD("occluder_shape_changed", "shape"), &GndSfxServer::occluder_shape_changed);
     ClassDB::bind_method(D_METHOD("player_create"), &GndSfxServer::player_create);
     ClassDB::bind_method(D_METHOD("player_free", "player"), &GndSfxServer::player_free);
     ClassDB::bind_method(D_METHOD("player_set_bank", "player", "bank"), &GndSfxServer::player_set_bank);
@@ -971,6 +991,7 @@ void GndSfxServer::_bind_methods() {
     ClassDB::bind_method(D_METHOD("occluder_get_shape", "occluder"), &GndSfxServer::occluder_get_shape);
     ClassDB::bind_method(D_METHOD("occluder_set_material", "occluder", "material"), &GndSfxServer::occluder_set_material);
     ClassDB::bind_method(D_METHOD("occluder_get_material", "occluder"), &GndSfxServer::occluder_get_material);
+    ClassDB::bind_method(D_METHOD("recordings_reload"), &GndSfxServer::recordings_reload);
     ClassDB::bind_method(D_METHOD("wait_for_tick"), &GndSfxServer::wait_for_tick);
     ClassDB::bind_method(D_METHOD("get_stats"), &GndSfxServer::get_stats);
     BIND_ENUM_CONSTANT(PLAYER_PARAM_ATTENUATION_MODEL);

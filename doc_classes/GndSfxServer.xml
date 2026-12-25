@@ -13,7 +13,7 @@
 		<method name="get_stats" qualifiers="const">
 			<return type="Dictionary" />
 			<description>
-				How the mixer copes: [code]clock[/code] (frames mixed), [code]voices[/code], [code]audible[/code], [code]late[/code] (commands that missed their sample), [code]underruns[/code] (streams not decoded in time), [code]refused[/code], [code]lookahead[/code] (seconds) and [code]decoded_bytes[/code].
+				How the mixer copes: [code]clock[/code] (frames mixed), [code]voices[/code], [code]audible[/code], [code]late[/code] (commands that missed their sample), [code]underruns[/code] (streams not decoded in time), [code]refused[/code], [code]held[/code] (voices not given back yet), [code]lookahead[/code] (seconds) and [code]decoded_bytes[/code].
 			</description>
 		</method>
 		<method name="occluder_create">
@@ -82,12 +82,6 @@
 			<param index="1" name="world" type="World3D" />
 			<description>
 				[code]null[/code]: nowhere.
-			</description>
-		</method>
-		<method name="occluder_shape_changed">
-			<return type="void" />
-			<param index="0" name="shape" type="int" />
-			<description>
 			</description>
 		</method>
 		<method name="occlusion_listener_create">
@@ -376,6 +370,12 @@
 			<param index="1" name="rebuild" type="bool" default="false" />
 			<description>
 				Reads the bank's contents again after they have changed. With [param rebuild] everything it plays is cut and its triggers begin anew.
+			</description>
+		</method>
+		<method name="recordings_reload">
+			<return type="void" />
+			<description>
+				Decodes every recording anew, after one was changed in place. The editor calls it after a reimport. What plays now keeps the old one.
 			</description>
 		</method>
 		<method name="wait_for_tick">

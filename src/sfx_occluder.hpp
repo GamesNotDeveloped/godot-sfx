@@ -34,6 +34,7 @@ struct SfxOccluder {
     LocalVector<Vector3> triangles;
     AABB shape_bounds, bounds; // of the shape; in the world
     Transform3D inverse;
+    bool solid = false; // it has a shape and is not scaled to nothing
     void read_shape();
     void read_transform();
 

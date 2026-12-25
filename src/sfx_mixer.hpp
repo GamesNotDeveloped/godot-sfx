@@ -51,6 +51,7 @@ public:
     int get_bus(const StringName &p_name, bool *r_added = nullptr);
 
     void prepare(SfxMixerClient *p_client, const Ref<SfxEvent> &p_event);
+    void forget_sources(); // recordings are decoded anew; what plays keeps its own
     // Before the runtime is touched: brings it to the moment what is done to it will be heard at
     void begin(SfxMixerClient *p_client);
     // After: there may be something to send
@@ -86,7 +87,6 @@ private:
         std::unique_ptr<Feed> feed;
         SfxMixerClient *client = nullptr;
         int slot = -1;
-        bool used = false;
     };
 
     SfxVoiceMixer voices;

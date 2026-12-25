@@ -170,7 +170,7 @@ occluder made on the server ([below](#without-nodes)), which costs less when the
 | `material` | an `SfxOccluderMaterial`: `transmission_low` and `transmission_high`, how much of the sound below and above about 800 Hz passes (0..1); none: `gnd_sfx/occlusion_transmission_low` and `_high` |
 
 Occluders one behind another add up, so make one wall one occluder. A shape that holds the sound or
-the listener itself does not count; a concave polygon has no inside, every crossing of it counts.
+the listener itself does not count; a concave polygon has no inside, any crossing of it counts, once.
 `SfxPlayer3D.occlusion_enabled` switches it off for one player.
 
 How closely it is looked for is set on the `SfxOcclusionListener3D`, for all sounds:
@@ -236,6 +236,10 @@ audio thread     mixes the voices, to the sample; never waits, never allocates
 - Beyond `gnd_sfx/max_real_voices` the quietest voices only keep their place and come back in it.
 - The sound of a bus enters it through one internal `AudioStreamPlayer`, the only way the engine
   takes it, so the effects of the bus work as always.
+- A recording changed in place is decoded anew by `GndSfxServer.recordings_reload()`; the editor calls it
+  after a reimport.
+- Do not add or remove the points of a `Curve` while an event that uses it plays: the control thread
+  reads it.
 - The API is main-thread only. `SfxGeneratorPlayback._update` runs on the control thread.
 - `Engine.time_scale` does not slow the sounds, `AudioServer.playback_speed_scale` does. A paused
   player (`can_process()` false) stops its clock.

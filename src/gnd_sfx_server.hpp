@@ -218,6 +218,7 @@ public:
     void occluder_set_material(const RID &p_occluder, const Ref<SfxOccluderMaterial> &p_material);
     Ref<SfxOccluderMaterial> occluder_get_material(const RID &p_occluder);
 
+    void recordings_reload();
     void wait_for_tick();
     Dictionary get_stats() const { return mixer->get_stats(); }
 };

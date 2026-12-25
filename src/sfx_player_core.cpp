@@ -12,6 +12,7 @@ static bool editor() {
 SfxPlayerCore::SfxPlayerCore(Node *p_owner) :
         owner(p_owner), server(GndSfxServer::get_singleton()), player(server->player_create()) {
     server->player_set_finished_callback(player, Callable(p_owner, "emit_signal").bind(StringName("finished")));
+    server->player_set_paused(player, true); // until it is in the tree
 }
 
 SfxPlayerCore::~SfxPlayerCore() {
