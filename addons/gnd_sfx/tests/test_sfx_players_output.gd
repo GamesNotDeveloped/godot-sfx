@@ -321,3 +321,18 @@ func test_recording_changed_in_place_is_decoded_anew() -> void:
     player.play(&"loop")
     assert_gt(before, 0.1)
     assert_eq(await _heard(), Vector2.ZERO)
+
+
+func test_curve_edited_while_it_plays_is_heard() -> void:
+    var player: SfxPlayer = _add(SfxPlayer.new())
+    var modulation := SfxParameterModulation.new()
+    modulation.parameter_name = &"level"
+    modulation.default_value = 1.0
+    modulation.curve = SfxTestFixtures.make_constant_curve(1.0)
+    player.bank.events[0].parameter_modulations = [modulation]
+    player.play(&"loop")
+    var before := (await _heard()).x
+    for i in modulation.curve.point_count:
+        modulation.curve.set_point_value(i, 0.5)
+    player.modulate(&"loop", {&"level": 0.9})
+    assert_almost_eq((await _heard()).x, before * 0.5, 0.01)

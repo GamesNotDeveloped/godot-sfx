@@ -238,8 +238,6 @@ audio thread     mixes the voices, to the sample; never waits, never allocates
   takes it, so the effects of the bus work as always.
 - A recording changed in place is decoded anew by `GndSfxServer.recordings_reload()`; the editor calls it
   after a reimport.
-- Do not add or remove the points of a `Curve` while an event that uses it plays: the control thread
-  reads it.
 - The API is main-thread only. `SfxGeneratorPlayback._update` runs on the control thread.
 - `Engine.time_scale` does not slow the sounds, `AudioServer.playback_speed_scale` does. A paused
   player (`can_process()` false) stops its clock.

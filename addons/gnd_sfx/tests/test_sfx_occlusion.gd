@@ -466,3 +466,17 @@ func test_small_and_flat_scales() -> void:
     GndSfxServer.occluder_set_transform(wall.get_occluder(), Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
     await _wait()
     assert_almost_eq(await _level(), clear, 0.1, "Scaled to nothing, it is nowhere")
+
+
+## A sound just over a floor: the part of its disc that is in the floor is not heard as open air
+func test_sound_close_to_a_floor_is_muffled_whole() -> void:
+    _switch(true)
+    ears.disc_normal = Vector3(0, 0, 1)
+    var player := await _play(100.0)
+    ears.position = Vector3(0, -2.5, -6)
+    var clear := await _level()
+    _wall(-6.0, Vector3(40, 1, 8))
+    for height: float in [0.7, 1.2]:
+        player.position.y = height
+        await _wait()
+        assert_almost_eq(await _drop(clear), 6.0, 1.0, "%.1f m over it" % (height - 0.5))

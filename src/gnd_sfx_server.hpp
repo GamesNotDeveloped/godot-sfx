@@ -122,7 +122,7 @@ private:
     void look_around(); // the control thread's turn of the occlusion
     bool occlude(Player *p_player); // whether it was time to look
     void find_near(const ObjectID &p_world, const AABB &p_region);
-    bool passes(const Vector3 &p_from, const Vector3 &p_to, double &r_low, double &r_high) const; // false: something is in the way
+    bool passes(const Vector3 &p_from, const Vector3 &p_to, bool p_through, double &r_low, double &r_high) const; // false: something is in the way
     void begin(Player *p_player); // before its runtime is touched, under SfxLock
     void prepare_bank(Player *p_player);
     void set_bus(Player *p_player);

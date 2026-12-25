@@ -45,6 +45,30 @@ public:                                                                         
     }                                                                                              \
     m_type get_##m_name() const { return m_name; }
 
+// A Curve is the engine's: the inspector and the game change it with no lock of ours. The control thread
+// reads a copy, made anew after every change
+#define SFX_CURVE(m_name)                                                                          \
+public:                                                                                            \
+    Ref<Curve> m_name, m_name##_source;                                                            \
+    void read_##m_name() {                                                                         \
+        Ref<Curve> copy = m_name##_source.is_valid() ? m_name##_source->duplicate() : Ref<Resource>();\
+        SfxLock lock;                                                                              \
+        m_name = copy;                                                                             \
+    }                                                                                              \
+    void set_##m_name(const Ref<Curve> &p_value) {                                                 \
+        Callable changed = callable_mp(this, &self_type::read_##m_name);                           \
+        if (m_name##_source.is_valid()) {                                                          \
+            m_name##_source->disconnect("changed", changed);                                       \
+        }                                                                                          \
+        m_name##_source = p_value;                                                                 \
+        if (p_value.is_valid()) {                                                                  \
+            p_value->connect("changed", changed);                                                  \
+        }                                                                                          \
+        read_##m_name();                                                                           \
+        emit_changed();                                                                            \
+    }                                                                                              \
+    Ref<Curve> get_##m_name() const { return m_name##_source; }
+
 #define SFX_LIST(m_type, m_name)                                                                   \
 public:                                                                                            \
     RefList<m_type> m_name;                                                                        \
@@ -92,9 +116,9 @@ public:
     SFX_VALUE(double, length, 0.0)
     SFX_VALUE(double, stream_offset, 0.0)
     SFX_VALUE(double, phase_offset, 0.0)
-    SFX_VALUE(Ref<Curve>, fade_in_curve, Ref<Curve>())
-    SFX_VALUE(Ref<Curve>, fade_out_curve, Ref<Curve>())
-    SFX_VALUE(Ref<Curve>, pitch_curve, Ref<Curve>())
+    SFX_CURVE(fade_in_curve)
+    SFX_CURVE(fade_out_curve)
+    SFX_CURVE(pitch_curve)
     SFX_VALUE(TriggerMode, trigger_mode, TRIGGER_TIMELINE)
     SFX_VALUE(bool, bookend, false)
     SFX_VALUE(bool, cut, true)
@@ -172,7 +196,7 @@ public:
     SFX_LIST(SfxClip, clips)
     SFX_VALUE(double, min_domain, 0.0)
     SFX_VALUE(double, max_domain, 1.0)
-    SFX_VALUE(Ref<Curve>, pitch_curve, Ref<Curve>())
+    SFX_CURVE(pitch_curve)
     SFX_VALUE(bool, phase_locked, false)
     SFX_VALUE(double, phase_period, 0.0)
     SFX_VALUE(bool, latch_on_start, false)
@@ -191,7 +215,7 @@ public:
     SFX_VALUE(double, min_domain, 0.0)
     SFX_VALUE(double, max_domain, 1.0)
     SFX_VALUE(double, default_value, 0.0)
-    SFX_VALUE(Ref<Curve>, curve, Ref<Curve>())
+    SFX_CURVE(curve)
 
 protected:
     static void _bind_methods();

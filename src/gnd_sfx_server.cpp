@@ -832,12 +832,12 @@ void GndSfxServer::find_near(const ObjectID &p_world, const AABB &p_region) {
     }
 }
 
-bool GndSfxServer::passes(const Vector3 &p_from, const Vector3 &p_to, double &r_low, double &r_high) const {
+bool GndSfxServer::passes(const Vector3 &p_from, const Vector3 &p_to, bool p_through, double &r_low, double &r_high) const {
     bool clear = true;
     for (const Near &entry : near) {
         const SfxOccluder *occluder = entry.occluder;
         Vector3 from = occluder->inverse.xform(p_from), to = occluder->inverse.xform(p_to);
-        bool crossed = !occluder->planes.is_empty() && occluder->crosses_body(from, to);
+        bool crossed = !occluder->planes.is_empty() && occluder->crosses_body(from, to, p_through);
         for (uint32_t i = entry.begin; i < entry.end && !crossed; i += 3) {
             crossed = SfxOccluder::crosses_triangle(&near_triangles[i], from, to);
         }
@@ -869,10 +869,10 @@ bool GndSfxServer::occlude(Player *p_player) {
         for (int i = 0; !near.is_empty() && i < listener->rays.size(); i++) {
             Vector3 point = here + listener->rays.point(i, p_player->occlusion_radius, way);
             double point_low = 1.0, point_high = 1.0, ignored = 1.0;
-            if (i > 0 && !passes(here, point, ignored, ignored)) {
-                continue; // behind a wall the sound stands at: not a part of it
+            if (i > 0 && !passes(here, point, false, ignored, ignored)) {
+                continue; // in or behind a wall the sound stands at: not a part of it
             }
-            passes(point, listener->position, point_low, point_high);
+            passes(point, listener->position, true, point_low, point_high);
             low += point_low;
             high += point_high;
             reached++;

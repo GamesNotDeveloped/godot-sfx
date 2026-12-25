@@ -38,8 +38,8 @@ struct SfxOccluder {
     void read_shape();
     void read_transform();
 
-    // Whether the way enters the body and leaves it: one that begins or ends inside does not count
-    bool crosses_body(const Vector3 &p_from, const Vector3 &p_to) const;
+    // Whether the way enters the body, and, going through, leaves it again; one that begins inside does not
+    bool crosses_body(const Vector3 &p_from, const Vector3 &p_to, bool p_through) const;
     static bool crosses_triangle(const Vector3 *p_corners, const Vector3 &p_from, const Vector3 &p_to);
 };
 

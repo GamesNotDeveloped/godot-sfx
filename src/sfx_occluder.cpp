@@ -99,7 +99,7 @@ void SfxOccluder::read_transform() {
     }
 }
 
-bool SfxOccluder::crosses_body(const Vector3 &p_from, const Vector3 &p_to) const {
+bool SfxOccluder::crosses_body(const Vector3 &p_from, const Vector3 &p_to, bool p_through) const {
     double enter = 0.0, leave = 1.0;
     for (const Plane &plane : planes) {
         double from = plane.distance_to(p_from), to = plane.distance_to(p_to);
@@ -112,7 +112,7 @@ bool SfxOccluder::crosses_body(const Vector3 &p_from, const Vector3 &p_to) const
             leave = MIN(leave, from / (from - to));
         }
     }
-    return enter > 0.0 && leave < 1.0 && enter <= leave;
+    return enter > 0.0 && enter <= leave && (leave < 1.0 || !p_through);
 }
 
 bool SfxOccluder::crosses_triangle(const Vector3 *p_corners, const Vector3 &p_from, const Vector3 &p_to) {
