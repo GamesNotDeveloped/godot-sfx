@@ -51,8 +51,10 @@ void SfxPlayerCore::wait_for_tick() {
 void SfxPlayerCore::request_tick() {
     if (editor()) {
         owner->set_process(true);
-    } else if (GndSfxServer *server = GndSfxServer::get(owner)) {
+    } else if (GndSfxServer *server = GndSfxServer::get_singleton()) {
         server->activate(this);
+    } else {
+        ERR_PRINT_ONCE("gnd_sfx: no GndSfx autoload, nothing is played: enable the Godot SFX plugin (it adds it)");
     }
 }
 

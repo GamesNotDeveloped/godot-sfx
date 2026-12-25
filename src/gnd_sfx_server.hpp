@@ -1,7 +1,8 @@
 #pragma once
 
-// Ticks every player of the game: SfxPlayer/SfxPlayer3D do not process themselves. Made by the
-// first player that needs it (no autoload), as a child of the root.
+// Ticks every player of the game: SfxPlayer/SfxPlayer3D do not process themselves. One server, the
+// GndSfx autoload the plugin adds (addons/gnd_sfx/gnd_sfx_server.tscn): in the tree it is the
+// Engine singleton GndSfxServer the players ask for; nothing makes one on the fly.
 //
 // The tick runs on WorkerThreadPool, over gnd_sfx/worker_threads threads (0: on the main thread),
 // each player's runtime on one thread at a time. What makes it safe is the schedule:
@@ -24,8 +25,6 @@ class Camera3D;
 class GndSfxServer : public Node {
     GDCLASS(GndSfxServer, Node);
 
-    static GndSfxServer *singleton;
-    static bool gone; // the game is closing: no new server
     LocalVector<SfxPlayerCore *> cores; // the live ones
     LocalVector<SfxPlayerCore *> due; // what the posted tick works on
     int64_t group = -1;
@@ -49,9 +48,9 @@ public:
     static constexpr const char *WORKER_THREADS_SETTING = "gnd_sfx/worker_threads";
     static void register_settings();
 
-    // The server of the game `p_from` is in, made when there is none; nullptr in the editor
-    static GndSfxServer *get(Node *p_from);
-    static GndSfxServer *get_singleton() { return singleton; }
+    static constexpr const char *SINGLETON = "GndSfxServer";
+    // The server in the tree (the GndSfx autoload); nullptr in the editor or with no autoload
+    static GndSfxServer *get_singleton();
     double get_hard_cut_distance() const { return hard_cut_distance; }
 
     GndSfxServer();
