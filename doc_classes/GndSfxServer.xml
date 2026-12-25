@@ -1,24 +1,26 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<class name="GndSfxServer" inherits="Node" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+<class name="GndSfxServer" inherits="Object" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
 	<brief_description>
-		Ticks every player of the game on worker threads.
+		Plays every player of the game.
 	</brief_description>
 	<description>
-		The [code]GndSfx[/code] autoload the plugin adds ([code]addons/gnd_sfx/gnd_sfx_server.tscn[/code]); in the game's tree it is the Engine singleton [code]GndSfxServer[/code] the players ask for, and nothing makes one on the fly. The players do not process themselves: at the very end of each frame's [code]_process[/code] the server posts one tick over [code]gnd_sfx/worker_threads[/code] threads of [WorkerThreadPool] ([code]0[/code] ticks on the main thread), so it runs while the engine renders and steps the next physics frame. At the start of the next [code]_process[/code] it waits for it and copies the results into the audio nodes - only what changed. A player's API waits for a tick still running first.
-		Only players with work are visited: a held loop or a sound between its fades costs nothing per frame.
+		An Engine singleton made with the library, outside the scene tree. [SfxPlayer] and [SfxPlayer3D] are proxies of what it holds. A thread of its own runs their events ahead of the audio clock, and the engine's audio thread mixes them to the sample.
+		Call it by name, [code]GndSfxServer.get_stats()[/code]; a GDScript variable typed [code]GndSfxServer[/code] fails at run time.
 	</description>
 	<tutorials>
 	</tutorials>
 	<methods>
+		<method name="get_stats" qualifiers="const">
+			<return type="Dictionary" />
+			<description>
+				How the mixer copes: [code]clock[/code] (frames mixed), [code]voices[/code], [code]audible[/code], [code]late[/code] (commands that missed their sample), [code]underruns[/code] (streams not decoded in time), [code]refused[/code], [code]lookahead[/code] (seconds) and [code]decoded_bytes[/code].
+			</description>
+		</method>
 		<method name="wait_for_tick">
 			<return type="void" />
 			<description>
-				Returns once no tick is running.
+				Returns once the control thread is done with the step it is in.
 			</description>
 		</method>
 	</methods>
-	<members>
-		<member name="process_mode" type="int" setter="set_process_mode" getter="get_process_mode" overrides="Node" enum="Node.ProcessMode" default="3" />
-		<member name="process_priority" type="int" setter="set_process_priority" getter="get_process_priority" overrides="Node" default="-128" />
-	</members>
 </class>

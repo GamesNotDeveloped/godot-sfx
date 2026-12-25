@@ -1,5 +1,7 @@
 #include "sfx_resources.hpp"
 
+#include <vector>
+
 #include <godot_cpp/classes/audio_stream_mp3.hpp>
 #include <godot_cpp/classes/audio_stream_ogg_vorbis.hpp>
 #include <godot_cpp/classes/audio_stream_wav.hpp>
@@ -42,19 +44,99 @@ void SfxTrack::_bind_methods() {
 }
 
 void SfxClip::set_stream(const Ref<AudioStream> &p_stream) {
-    stream = p_stream;
-    drain_stream.unref();
+    {
+        SfxLock lock;
+        stream = p_stream;
+    }
     emit_changed();
 }
 
-void SfxClip::prepare() {
-    if (drain_stream.is_null() && SfxStreamLoopSupport::is_looping(stream)) {
-        drain_stream = stream->duplicate();
-        SfxStreamLoopSupport::set_looping(drain_stream, false);
+SfxTake SfxRandomClip::slice() const {
+    for (const Ref<SfxRegion> &region : regions.items) {
+        if (region.is_valid()) {
+            return region->take();
+        }
     }
+    return SfxClip::slice();
+}
+
+// The regions the next one is drawn from; none: there is nothing to choose
+LocalVector<Ref<SfxRegion>> SfxRandomClip::choices() {
+    LocalVector<Ref<SfxRegion>> all, left;
+    for (const Ref<SfxRegion> &region : regions.items) {
+        if (region.is_valid() && region->weight > 0.0) {
+            all.push_back(region);
+        }
+    }
+    if (all.size() < 2 || playback_mode == RANDOM) {
+        return all;
+    }
+    if (playback_mode == SEQUENTIAL) {
+        left.push_back(all[(all.find(last) + 1) % all.size()]); // find() gives -1 before the first
+        return left;
+    }
+    for (const Ref<SfxRegion> &region : all) {
+        if (playback_mode == SHUFFLE && played.find(region) == -1) {
+            left.push_back(region);
+        }
+    }
+    if (left.is_empty()) {
+        played.clear();
+        for (const Ref<SfxRegion> &region : all) {
+            if (!(region == last)) {
+                left.push_back(region);
+            }
+        }
+    }
+    return left;
+}
+
+SfxTake SfxRandomClip::take() {
+    SfxTake chosen = slice();
+    LocalVector<Ref<SfxRegion>> from = choices();
+    if (!from.is_empty()) {
+        std::vector<double> weights;
+        for (const Ref<SfxRegion> &region : from) {
+            weights.push_back(region->weight);
+        }
+        last = from[std::discrete_distribution<int>(weights.begin(), weights.end())(generator)];
+        if (playback_mode == SHUFFLE) {
+            played.push_back(last);
+        }
+        chosen = last->take();
+    }
+    chosen.pitch = chosen.rate = Math::pow(MAX(random_pitch, 1.0), std::uniform_real_distribution<double>(-1.0, 1.0)(generator));
+    if (pitch_curve.is_valid()) { // its mean over the way to the anchor
+        const int steps = 64;
+        double time = 0.0, low = pitch_curve->get_min_domain(), high = pitch_curve->get_max_domain();
+        for (int i = 0; i < steps; i++) {
+            time += 1.0 / MAX(pitch_curve->sample(MIN(low + chosen.anchor * (i + 0.5) / steps, high)), 0.01);
+        }
+        chosen.rate *= steps / time;
+    }
+    return chosen;
+}
+
+void SfxRegion::_bind_methods() {
+    SFX_BIND_FLOAT(SfxRegion, start, "0,600,0.001,or_greater,suffix:s");
+    SFX_BIND_FLOAT(SfxRegion, length, "0,600,0.001,or_greater,suffix:s");
+    SFX_BIND_FLOAT(SfxRegion, anchor, "0,600,0.001,or_greater,suffix:s");
+    SFX_BIND_FLOAT(SfxRegion, gain_db, "-80,24,0.01,suffix:dB");
+    SFX_BIND_FLOAT(SfxRegion, weight, "0,10,0.01,or_greater");
+}
+
+void SfxRandomClip::_bind_methods() {
+    BIND_ENUM_CONSTANT(RANDOM_NO_REPEATS);
+    BIND_ENUM_CONSTANT(RANDOM);
+    BIND_ENUM_CONSTANT(SHUFFLE);
+    BIND_ENUM_CONSTANT(SEQUENTIAL);
+    SFX_BIND(SfxRandomClip, playback_mode, Variant::INT, "playback_mode", PROPERTY_HINT_ENUM, "Random No Repeats,Random,Shuffle,Sequential");
+    SFX_BIND_LIST(SfxRandomClip, regions, "SfxRegion");
+    SFX_BIND_FLOAT(SfxRandomClip, random_pitch, "1,16,0.01,or_greater");
 }
 
 void SfxClip::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("get_slice"), &SfxClip::get_slice);
     BIND_ENUM_CONSTANT(TRIGGER_TIMELINE);
     BIND_ENUM_CONSTANT(TRIGGER_SUSTAIN);
     SFX_BIND_RES(SfxClip, stream, "AudioStream");
@@ -131,24 +213,6 @@ SfxEvent::SfxEvent() {
     master_track->track_name = "Master";
 }
 
-void SfxEvent::prepare() {
-    for (const Ref<SfxClip> &clip : clips.items) {
-        if (clip.is_valid()) {
-            clip->prepare();
-        }
-    }
-    for (const Ref<SfxAutomation> &automation : automations.items) {
-        if (automation.is_null()) {
-            continue;
-        }
-        for (const Ref<SfxClip> &clip : automation->clips.items) {
-            if (clip.is_valid()) {
-                clip->prepare();
-            }
-        }
-    }
-}
-
 void SfxEvent::_bind_methods() {
     SFX_BIND_LIST(SfxEvent, clips, "SfxClip");
     SFX_BIND_LIST(SfxEvent, tracks, "SfxTrack");
@@ -189,11 +253,14 @@ void SfxDerivedParameter::_bind_methods() {
 }
 
 void SfxBank::set_events(const TypedArray<SfxEvent> &p_events) {
-    events.set(p_events);
-    event_cache.clear();
-    for (const Ref<SfxEvent> &event : events.items) {
-        if (event.is_valid() && !event->event_name.is_empty()) {
-            event_cache[event->event_name] = event;
+    {
+        SfxLock lock;
+        events.set(p_events);
+        event_cache.clear();
+        for (const Ref<SfxEvent> &event : events.items) {
+            if (event.is_valid() && !event->event_name.is_empty()) {
+                event_cache[event->event_name] = event;
+            }
         }
     }
     emit_changed();

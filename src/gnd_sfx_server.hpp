@@ -1,76 +1,122 @@
 #pragma once
 
-// Ticks every player of the game: SfxPlayer/SfxPlayer3D do not process themselves. One server, the
-// GndSfx autoload the plugin adds (addons/gnd_sfx/gnd_sfx_server.tscn): in the tree it is the
-// Engine singleton GndSfxServer the players ask for; nothing makes one on the fly.
+// Plays every player of the game: the Engine singleton GndSfxServer, made as the library is loaded.
+// It lives outside the scene tree; SfxPlayer and SfxPlayer3D are proxies of what it holds for them
+// (GndSfxServer::Player), and tell it what changed: their calls, their place, whether they are paused.
 //
-// The tick runs on WorkerThreadPool, over gnd_sfx/worker_threads threads (0: on the main thread),
-// each player's runtime on one thread at a time. What makes it safe is the schedule:
-//   * the tick is posted at the very end of the frame's _process (GndSfxServerPoster, last by
-//     process priority), so it runs while the engine renders and steps the next physics frame;
-//   * GndSfxServer's own _process, first by priority, waits for it and copies its results into the
-//     audio nodes (SfxPlayerCore::flush) - the worker touches no node at all;
-//   * any player API called meanwhile (a _physics_process, a signal) waits for it first.
-// A player is visited only while its runtime has work to do: a held loop or a sound between its
-// fades is not ticked at all.
+// Three threads, one job each:
+//   * the game's calls the players and, once per frame, the server's frame(): where the listeners
+//     are, what stands in the way, who has finished;
+//   * the control thread, the server's own, runs the players' runtimes gnd_sfx/lookahead_ms ahead of
+//     the audio clock - not of the frames, so a hitch of the game does not move a sound - and
+//     decodes the streams that are too long to be kept decoded;
+//   * the engine's audio thread mixes (SfxVoiceMixer), pulling one SfxMixerStream per bus.
+// The first two meet under SfxLock; the third never waits for anyone.
 
-#include "sfx_player_core.hpp"
+#include "sfx_mixer.hpp"
 
-#include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/thread.hpp>
 
 namespace godot {
 
+class AudioStreamPlayer;
 class Camera3D;
+class Node3D;
+class Viewport;
 
-class GndSfxServer : public Node {
-    GDCLASS(GndSfxServer, Node);
+class GndSfxServer : public Object {
+    GDCLASS(GndSfxServer, Object);
 
-    LocalVector<SfxPlayerCore *> cores; // the live ones
-    LocalVector<SfxPlayerCore *> due; // what the posted tick works on
-    int64_t group = -1;
-    int threads = 2;
+public:
+    // A player as the server holds it
+    struct Player : public SfxMixerClient {
+        ObjectID node; // told when its sound is over
+        ObjectID viewport; // whose listener hears it and whose world it is in; none out of the tree
+        bool live = false; // in the server's list
+        bool forced_cut = false, distance_cut = false; // the `cut` property; beyond gnd_sfx/hard_cut_distance
+        bool hard_cut = true;
+        double distance = 0.0; // to its listener, a frame ago
+        bool occluded = false; // something solid between the two
+        uint64_t occluded_at = 0; // ms, the last look
+    };
+
+private:
+    Ref<SfxMixer> mixer;
+    Ref<Thread> thread;
+    std::atomic<bool> running{ false };
+    LocalVector<Player *> live; // the players with something to do
+    LocalVector<AudioStreamPlayer *> outputs; // by the mixer's bus: the engine's way in (SfxMixerStream)
+    ObjectID master_output; // the first of them
+    struct OcclusionListener {
+        ObjectID node;
+        Vector3 position;
+    };
+    HashMap<uint64_t, OcclusionListener> occlusion_listeners; // by viewport, the current one
+    uint64_t frame_at = 0;
+    int max_real_voices = 128;
+    double panning_strength = 0.5;
+    bool doppler = false, occlusion = false, physics_apart = false; // physics on a thread of its own answers in its turn only
+    int occlusion_mask = 1;
     double hard_cut_distance = 1000.0, hard_cut_interval = 5.0, hard_cut_elapsed = 0.0, hard_cut_jump = 100.0;
     // the camera of the last distance check and where it stood
     ObjectID hard_cut_camera;
     Vector3 hard_cut_position;
 
-    void tick_core(uint32_t p_index);
-    void check_hard_cut(Camera3D *p_camera);
+    void run();
+    void read_settings();
+    void physics_frame();
+    int get_bus(const StringName &p_name);
+    void place(Player *p_player, double p_delta);
+    void occlude(Player *p_player);
+    void update_cut(Player *p_player);
+    void check_hard_cuts(double p_delta);
 
 protected:
     static void _bind_methods();
-    void _notification(int p_what);
 
 public:
     static constexpr const char *HARD_CUT_DISTANCE_SETTING = "gnd_sfx/hard_cut_distance";
     static constexpr const char *HARD_CUT_CHECK_INTERVAL_SETTING = "gnd_sfx/hard_cut_check_interval";
     static constexpr const char *HARD_CUT_CHECK_DISTANCE_SETTING = "gnd_sfx/hard_cut_check_distance";
-    static constexpr const char *WORKER_THREADS_SETTING = "gnd_sfx/worker_threads";
-    static void register_settings();
-
+    static constexpr const char *LOOKAHEAD_SETTING = "gnd_sfx/lookahead_ms";
+    static constexpr const char *DECODE_MAX_SETTING = "gnd_sfx/decode_max_seconds";
+    static constexpr const char *MAX_REAL_VOICES_SETTING = "gnd_sfx/max_real_voices";
+    static constexpr const char *DOPPLER_SETTING = "gnd_sfx/doppler";
+    static constexpr const char *OCCLUSION_SETTING = "gnd_sfx/occlusion";
+    static constexpr const char *OCCLUSION_MASK_SETTING = "gnd_sfx/occlusion_mask";
+    static constexpr uint64_t OCCLUSION_INTERVAL = 100; // ms between two looks
+    static constexpr double OCCLUSION_TIME = 0.15; // s from clear to behind a wall
     static constexpr const char *SINGLETON = "GndSfxServer";
-    // The server in the tree (the GndSfx autoload); nullptr in the editor or with no autoload
+
+    static void register_settings();
     static GndSfxServer *get_singleton();
-    double get_hard_cut_distance() const { return hard_cut_distance; }
 
     GndSfxServer();
-    ~GndSfxServer();
-    void activate(SfxPlayerCore *p_core);
-    void remove(SfxPlayerCore *p_core);
+
+    // The engine's main loop (register_types.cpp)
+    void start();
+    void frame();
+    void stop();
+
+    // The players' side
+    Player *create_player(Node *p_node);
+    void free_player(Player *p_player);
+    void begin(Player *p_player); // before its runtime is touched, under SfxLock
+    void set_player_viewport(Player *p_player, Viewport *p_viewport);
+    void set_player_paused(Player *p_player, bool p_paused);
+    void set_player_bus(Player *p_player, const StringName &p_bus);
+    void set_player_transform(Player *p_player, const Transform3D &p_transform);
+    void set_player_attenuation(Player *p_player, SfxAttenuation p_attenuation);
+    void set_player_cut(Player *p_player, bool p_cut);
+    void check_hard_cut(Player *p_player, Camera3D *p_camera = nullptr);
+    // Its viewport's players are looked for from here (SfxOcclusionListener3D)
+    void set_occlusion_listener(const Viewport *p_viewport, const Node *p_node, const Vector3 &p_position);
+    void clear_occlusion_listener(const Viewport *p_viewport, const Node *p_node);
+    bool is_occlusion_listener(const Viewport *p_viewport, const Node *p_node) const;
+    SfxMixer *get_mixer() const { return mixer.ptr(); }
+
     void wait_for_tick();
-    void post();
-    void _process(double p_delta) override;
-};
-
-// The last node to process: posts the tick (see GndSfxServer)
-class GndSfxServerPoster : public Node {
-    GDCLASS(GndSfxServerPoster, Node);
-
-protected:
-    static void _bind_methods() {}
-
-public:
-    void _process(double p_delta) override;
+    Dictionary get_stats() const { return mixer->get_stats(); }
 };
 
 } // namespace godot

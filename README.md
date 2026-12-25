@@ -14,7 +14,9 @@ Simple Sound Effects System for Godot inspired by FMOD
 * Uses built-in AudioStreams
 * Player parameters read by every event, derived parameters (expressions, smoothing, rate of change)
   and triggers that start and stop events from them
-* Native (C++ GDExtension) playback, ticked on worker threads; a sound at rest costs nothing per frame
+* Random, shuffled or sequential takes from one recording
+* A native mixer (C++ GDExtension) on the audio clock: sample-exact, not moved by the game's hitches
+* 3D sound with optional occlusion and doppler
 * Single and double precision builds, Linux (glibc 2.34), Windows and Android (arm64)
 * Open source
 
@@ -22,8 +24,8 @@ Simple Sound Effects System for Godot inspired by FMOD
 
 Download `gnd_sfx-<version>.zip` from [Releases](https://github.com/GamesNotDeveloped/godot-sfx/releases) and unpack it into
 your project: it is `addons/gnd_sfx` with the libraries of every platform and precision
-(Linux, Windows, Android; single and double). Enable the plugin (Project Settings > Plugins):
-it adds the `GndSfx` autoload, the server every player is ticked by. A pushed tag builds the release (`.github/workflows/tests.yml`).
+(Linux, Windows, Android; single and double). Enable the plugin (Project Settings > Plugins)
+for the editor tools; nothing is added to the scene tree. Coming from 0.4: see [Moving to 0.5.0](docs/API.md#moving-to-050). A pushed tag builds the release (`.github/workflows/tests.yml`).
 
 ## API and building
 
@@ -37,7 +39,7 @@ make import test
 
 ## Hints
 
-* Use `AudioStreamRandomizer` for sequential, shuffle or random playback of multisamples
+* Use `SfxRandomClip` for takes within one recording, `AudioStreamRandomizer` for takes in separate files
 * Use `AudioStreamPlaylist` to play multisample automatically ina a sequence
 
 ## TODO

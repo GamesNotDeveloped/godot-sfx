@@ -4,7 +4,7 @@
 		Plays the events of an [SfxBank] without position (UI, music, the listener's own sounds).
 	</brief_description>
 	<description>
-		Plays the events of an [SfxBank]. It is a thin node: the engine behind it ([SfxPlaybackRuntime]) runs on a worker thread of [GndSfxServer], and the player owns the pool of audio nodes it applies the results to.
+		Plays the events of an [SfxBank]. It is a proxy of what [GndSfxServer] holds for it: the events run on the server's own thread and its mixer plays them, so the voices are not nodes.
 		Two kinds of parameters drive events: the player's own ([method set_parameter], declared by the bank, read by every event) and an instance's ([method play]/[method modulate], for that instance only).
 		[codeblock]
 		player.set_parameter(&amp;"speed", velocity.length())
@@ -76,7 +76,7 @@
 			<param index="0" name="name" type="StringName" />
 			<param index="1" name="value" type="float" />
 			<description>
-				Sets a parameter of the player, declared by [member SfxBank.parameters]; every event of the bank reads it. Cheap enough to call every frame: the value is stored and the tick that follows (on a worker thread) works out what changes. An undeclared name is refused with a warning. The same as setting the [code]parameters/&lt;name&gt;[/code] property.
+				Sets a parameter of the player, declared by [member SfxBank.parameters]; every event of the bank reads it. Cheap enough to call every frame: the value is stored, and the server works out what reads it.
 			</description>
 		</method>
 		<method name="set_parameter_values">
@@ -114,7 +114,7 @@
 			<return type="void" />
 			<param index="0" name="rebuild" type="bool" default="false" />
 			<description>
-				Applies the exported values to the voice nodes; with [param rebuild] frees the nodes and stops everything first.
+				Applies the exported values to the voices; with [param rebuild] stops everything first.
 			</description>
 		</method>
 	</methods>
@@ -123,16 +123,13 @@
 			The [SfxBank] whose events this player plays. Assigning it also declares the player's parameters ([member SfxBank.parameters]), shown as [code]parameters/&lt;name&gt;[/code] properties.
 		</member>
 		<member name="bus" type="StringName" setter="set_bus" getter="get_bus" default="&amp;&quot;Master&quot;">
-			The audio bus of every voice node.
+			The audio bus its sounds play to.
 		</member>
 		<member name="cut" type="bool" setter="set_cut" getter="get_cut" default="false">
 			Silences the player from outside (e.g. a cab bank when the listener leaves the cab): everything stops at once, [method play] is ignored and its [SfxParameterTrigger]s start nothing. Set back to [code]false[/code], its open [constant SfxParameterTrigger.GATE]s start their events again at [member SfxParameterTrigger.resume_offset]. Combined with the distance cut of [SfxPlayer3D]. Not saved with the scene.
 		</member>
-		<member name="max_polyphony" type="int" setter="set_max_polyphony" getter="get_max_polyphony" default="1">
-			[member AudioStreamPlayer.max_polyphony] of every voice node.
-		</member>
 		<member name="max_tracks" type="int" setter="set_max_tracks" getter="get_max_tracks" default="4">
-			How many voices (audio nodes) the player may use at once. A new voice beyond it steals one: a releasing voice first, then a one-shot, then the oldest.
+			How many voices the player may use at once. A new voice beyond it steals one: a releasing voice first, then a one-shot, then the oldest.
 		</member>
 		<member name="playback_automation" type="StringName" setter="set_playback_automation" getter="get_playback_automation" default="&amp;&quot;&quot;">
 			Editor only: the parameter the preview sets to [member playback_automation_value].

@@ -1,47 +1,15 @@
 #include "sfx_player.hpp"
 
-#include "gnd_sfx_server.hpp"
-
-#include <godot_cpp/classes/audio_stream_player.hpp>
-#include <godot_cpp/classes/audio_stream_player3d.hpp>
-#include <godot_cpp/classes/engine.hpp>
-#include <godot_cpp/classes/project_settings.hpp>
-#include <godot_cpp/classes/viewport.hpp>
-
 using namespace godot;
 
-static void notify_core(SfxPlayerCore &p_core, int p_what) {
-    switch (p_what) {
-        case Node::NOTIFICATION_ENTER_TREE:
-            p_core.enter_tree();
-            break;
-        case Node::NOTIFICATION_READY:
-            p_core.ready();
-            break;
-        case Node::NOTIFICATION_EXIT_TREE:
-            p_core.exit_tree();
-            break;
-    }
-}
-
 // --- SfxPlayer ---------------------------------------------------------------------------------
-
-Node *SfxPlayer::make_voice() {
-    return memnew(AudioStreamPlayer);
-}
-
-void SfxPlayer::configure_voice(Node *p_voice) {
-    AudioStreamPlayer *voice = Object::cast_to<AudioStreamPlayer>(p_voice);
-    voice->set_max_polyphony(core.max_polyphony);
-    voice->set_bus(core.bus);
-}
 
 void SfxPlayer::play(const StringName &p_event, const Variant &p_offset_or_parameters, const Dictionary &p_parameters) {
     core.play(p_event, p_offset_or_parameters, p_parameters);
 }
 
 void SfxPlayer::_notification(int p_what) {
-    notify_core(core, p_what);
+    core.notification(p_what);
 }
 
 void SfxPlayer::_bind_methods() {
@@ -51,61 +19,52 @@ void SfxPlayer::_bind_methods() {
 
 // --- SfxPlayer3D -------------------------------------------------------------------------------
 
-Node *SfxPlayer3D::make_voice() {
-    return memnew(AudioStreamPlayer3D);
-}
-
-void SfxPlayer3D::configure_voice(Node *p_voice) {
-    AudioStreamPlayer3D *voice = Object::cast_to<AudioStreamPlayer3D>(p_voice);
-    voice->set_max_polyphony(core.max_polyphony);
-    voice->set_max_distance(max_distance);
-    voice->set_panning_strength(panning_strength);
-    voice->set_attenuation_model(AudioStreamPlayer3D::AttenuationModel(attenuation_model));
-    voice->set_unit_size(unit_size);
-    voice->set_bus(core.bus);
-}
-
 void SfxPlayer3D::play(const StringName &p_event, const Variant &p_offset_or_parameters, const Dictionary &p_parameters) {
+    if (is_inside_tree()) { // moved this frame, it has not been told yet
+        core.server->set_player_transform(core.player, get_global_transform());
+    }
     hard_cut_check();
     core.play(p_event, p_offset_or_parameters, p_parameters);
 }
 
 void SfxPlayer3D::hard_cut_check(Camera3D *p_camera) {
-    if (!hard_cut_enabled) {
-        return;
-    }
-    if (!p_camera && is_inside_tree()) {
-        p_camera = get_viewport()->get_camera_3d();
-    }
-    GndSfxServer *server = GndSfxServer::get_singleton();
-    double limit = server ? server->get_hard_cut_distance()
-                          : double(ProjectSettings::get_singleton()->get_setting(GndSfxServer::HARD_CUT_DISTANCE_SETTING, 1000.0));
-    core.set_cut(core.forced_cut, p_camera && get_global_position().distance_to(p_camera->get_global_position()) > limit);
+    core.server->check_hard_cut(core.player, p_camera);
+}
+
+void SfxPlayer3D::update_attenuation() {
+    core.server->set_player_attenuation(core.player, SfxAttenuation{ attenuation_model, unit_size, double(max_distance), panning_strength });
 }
 
 void SfxPlayer3D::set_attenuation_model(int p_value) {
     attenuation_model = p_value;
-    core.apply_player_config();
+    update_attenuation();
 }
 
 void SfxPlayer3D::set_unit_size(double p_value) {
     unit_size = p_value;
-    core.apply_player_config();
+    update_attenuation();
 }
 
 void SfxPlayer3D::set_max_distance(int p_value) {
     max_distance = p_value;
-    core.apply_player_config();
+    update_attenuation();
 }
 
 void SfxPlayer3D::set_panning_strength(double p_value) {
     panning_strength = p_value;
-    core.apply_player_config();
+    update_attenuation();
 }
 
 void SfxPlayer3D::_notification(int p_what) {
-    notify_core(core, p_what);
-    if (p_what == NOTIFICATION_READY && !Engine::get_singleton()->is_editor_hint()) {
+    if (p_what == NOTIFICATION_ENTER_TREE) {
+        set_notify_transform(true);
+        update_attenuation();
+    }
+    if (p_what == NOTIFICATION_ENTER_TREE || p_what == NOTIFICATION_TRANSFORM_CHANGED) {
+        core.server->set_player_transform(core.player, get_global_transform());
+    }
+    core.notification(p_what);
+    if (p_what == NOTIFICATION_READY) {
         hard_cut_check();
     }
 }

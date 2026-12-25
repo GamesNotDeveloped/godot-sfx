@@ -1,13 +1,14 @@
 #pragma once
 
-// The playback engine behind SfxPlayer/SfxPlayer3D, one per player. It touches no node: it writes
-// Slots (what each audio node should do), which SfxPlayerCore copies into the nodes on the main
-// thread. update() runs on a worker thread (GndSfxServer) or, in the editor, in the node's own
-// _process. Nothing below update() may reach the scene tree or emit a signal.
+// The playback engine behind SfxPlayer/SfxPlayer3D, one per player. It makes no sound: it writes
+// Slots (what each voice should do), which SfxMixer turns into commands of the native mixer.
+// update() runs on the control thread (GndSfxServer), ahead of the audio by a fixed lookahead.
+// Nothing below update() may reach the scene tree or emit a signal.
 //
 // It is ticked only while something changes: a voice in a steady state (a held loop, a one-shot
-// between its fades) needs no update, and next_wake says when the next one is due. The position
-// of a voice is not read back from its node - it follows from the clock and the pitch (Slot).
+// between its fades) needs no update. While something moves (is_moving) it is ticked in short even
+// steps, and every step ends at the latest on the next boundary (get_next_boundary): a clip starts
+// and ends on its frame. The position of a voice follows from the clock and the pitch (Slot).
 //
 // Vocabulary: an Instance is one playing of an SfxEvent (play() makes one); a Voice is one Slot
 // playing one SfxClip for one Instance; automation voices follow a parameter instead of the clock.
@@ -29,8 +30,8 @@ public:
     enum AdsrStage { ADSR_IDLE, ADSR_ATTACK, ADSR_DECAY, ADSR_SUSTAIN, ADSR_RELEASE, ADSR_STOPPED };
     enum Status { STATUS_STOPPED, STATUS_PLAYING, STATUS_RELEASING };
     enum Transport { TRANSPORT_IDLE, TRANSPORT_PLAY, TRANSPORT_STOP };
-    // What SfxPlayerCore still has to copy into a node
-    enum Dirty { DIRTY_STREAM = 1, DIRTY_TRANSPORT = 2, DIRTY_GAIN = 4, DIRTY_PITCH = 8, DIRTY_SPATIAL = 16 };
+    // What SfxMixer still has to send to the voice
+    enum Dirty { DIRTY_STREAM = 1, DIRTY_TRANSPORT = 2, DIRTY_GAIN = 4, DIRTY_PITCH = 8, DIRTY_SPATIAL = 16, DIRTY_LOOP = 32 };
 
     struct Adsr {
         AdsrStage stage = ADSR_IDLE;
@@ -39,10 +40,11 @@ public:
         void advance(double p_delta, bool p_enabled, double p_attack, double p_decay, double p_release);
         double gain(bool p_enabled, double p_attack, double p_decay, double p_sustain, double p_release) const;
         bool begin_release(double p_gain, double p_release);
+        double remaining(double p_attack, double p_decay, double p_release) const; // of the stage it is in
         bool moving() const { return stage == ADSR_ATTACK || stage == ADSR_DECAY || stage == ADSR_RELEASE; }
     };
 
-    // One audio node as the runtime sees it. Written by the runtime, applied by SfxPlayerCore
+    // One voice of the mixer as the runtime sees it. Written by the runtime, sent by SfxMixer
     struct Slot {
         Ref<AudioStream> stream;
         double start_position = 0.0;
@@ -50,24 +52,25 @@ public:
         // Raised by every play request, so a restart of a playing voice is not "nothing changed"
         uint32_t play_serial = 0, applied_play_serial = 0;
         double volume_db = 0.0, pitch_scale = 1.0;
+        double doppler = 1.0; // set by SfxMixer, on top of the pitch
         bool wants_generator = false;
         bool spatial_override = false;
         Vector3 spatial_position;
         int spatial_attenuation_model = 0;
         double spatial_unit_size = 1.0, spatial_max_distance = -1.0, spatial_panning_strength = 1.0;
         uint32_t dirty = 0;
-        // Seeded by a play request, cleared by the node's `finished` (handle_slot_finished)
+        // Seeded by a play request, cleared when a stream of unknown length ran dry (handle_slot_finished)
         bool playing = false;
-        Ref<AudioStreamGeneratorPlayback> generator_stream_playback; // handed back by SfxPlayerCore
-        double base_max_db = 3.0; // max_db of an AudioStreamPlayer3D before the gain shifted it
+        Ref<AudioStreamGeneratorPlayback> generator_stream_playback; // handed back by SfxMixer
         // Claim counter: a voice stolen from can tell the slot is no longer its own
         uint32_t token = 0;
-        // The clock: `anchor_position` at runtime time `anchor_clock`, moving at pitch_scale
+        // The clock: `anchor_position` at runtime time `anchor_clock`, moving at rate()
         double anchor_position = 0.0, anchor_clock = 0.0;
         bool looping = false;
         double loop_begin = 0.0, loop_end = 0.0;
 
         double position(double p_now) const;
+        double rate() const { return MAX(pitch_scale * doppler, 0.01); }
         void anchor(double p_now) {
             anchor_position = position(p_now);
             anchor_clock = p_now;
@@ -77,6 +80,8 @@ public:
         void stop_playback();
         void apply_gain(double p_volume_db);
         void apply_pitch(double p_pitch_scale, double p_now);
+        void apply_doppler(double p_doppler, double p_now);
+        void release_loop(double p_end, double p_now);
         void apply_spatial(const Ref<SfxSpatialConfig> &p_config, double p_unit_size);
         void clear_spatial();
         void reset(bool p_clear_stream, double p_now);
@@ -99,6 +104,9 @@ private:
         bool automation_refresh_pending = false;
         // The first look at the automations is done: latch_on_start ones are not looked at again
         bool automations_started = false;
+        // What its random clips play, by their instance id: drawn once, when their time is first asked for
+        mutable HashMap<uint64_t, SfxTake> takes;
+        SfxTake take_of(const Ref<SfxClip> &p_clip) const;
     };
 
     struct Voice {
@@ -106,6 +114,7 @@ private:
         uint32_t slot_token = 0;
         Instance *instance = nullptr;
         Ref<SfxClip> clip;
+        SfxTake take;
         Ref<AudioStream> stream;
         double stream_start = 0.0, stream_end = 0.0;
         // stream_end cuts the stream short (clip.length): the runtime stops it, not the stream
@@ -124,6 +133,8 @@ private:
     };
 
     static bool fades_to_end(const Voice &p_voice, const Slot &p_slot);
+    // Where the voice ends in its stream; INFINITY for a held loop or a stream of unknown length
+    static double end_position(const Voice &p_voice, const Slot &p_slot);
 
     struct Derived {
         int index = -1;
@@ -150,7 +161,7 @@ private:
     std::vector<std::unique_ptr<Instance>> instances;
     uint64_t voice_counter = 0, instance_counter = 0;
     double clock = 0.0;
-    // Raised once the last voice and instance are gone; SfxPlayerCore emits `finished` for it
+    // Raised once the last voice and instance are gone; SfxMixer reports it (SfxMixerClient::finished_at)
     bool finished_pending = false;
 
     // Parameters of the player: the bank's SfxParameters, then its SfxDerivedParameters
@@ -177,6 +188,7 @@ private:
     void stop_event_instance(Instance *p_instance, bool p_immediate);
     void collect_finished_instances();
     bool has_pending_play_activity(const Instance *p_instance) const;
+    bool has_pending_sustain(const Instance *p_instance) const;
     bool has_voices(const Instance *p_instance) const;
 
     int find_voice_index(const Voice *p_voice) const;
@@ -184,7 +196,8 @@ private:
     Voice *find_voice(const Instance *p_instance, const Ref<SfxClip> &p_clip, const StringName &p_automation = StringName()) const;
     int acquire_slot();
     bool start_voice(Instance *p_instance, const Ref<SfxClip> &p_clip, const Ref<SfxAutomation> &p_automation = Ref<SfxAutomation>());
-    double voice_start_position(const Instance *p_instance, const Ref<SfxClip> &p_clip, const Ref<SfxAutomation> &p_automation, const Ref<AudioStream> &p_stream) const;
+    double voice_start_position(const Instance *p_instance, const Ref<SfxClip> &p_clip, const Ref<SfxAutomation> &p_automation,
+            const Ref<AudioStream> &p_stream, const SfxTake &p_take) const;
     void update_voice(int p_index, double p_delta);
     void apply_voice_state(Voice *p_voice);
     double automation_raw_gain(const Voice *p_voice) const;
@@ -209,15 +222,18 @@ protected:
 public:
     ~SfxPlaybackRuntime();
 
-    // C++ side (SfxPlayerCore)
+    // C++ side (SfxMixer, SfxPlayerCore)
     LocalVector<Slot> &get_slots() { return slots; }
     double get_clock() const { return clock; }
-    // Runtime time of the next update that has work to do: clock for "every frame", INF for never
-    double get_next_wake() const;
+    // Something changes continuously: a fade, an envelope, a smoothed parameter, a generator
+    bool is_moving() const;
+    // Runtime time of the next start, end or corner of a fade; INFINITY for none
+    double get_next_boundary() const;
+    // Runtime time of the next update that has work to do: clock while moving, INFINITY for never
+    double get_next_wake() const { return is_moving() ? clock : get_next_boundary(); }
     void play(const Ref<SfxEvent> &p_event, double p_offset, const Dictionary &p_parameters);
     // Off while the player is cut (out of earshot): no trigger starts anything then
     void set_triggers_enabled(bool p_enabled);
-    static double tail_start_position(double p_position, double p_end, bool p_was_looping);
     static double sample_time_curve(const Ref<Curve> &p_curve, double p_elapsed, bool p_from_end);
     static double sample_automation_curve(const Ref<Curve> &p_curve, double p_value, double p_offset);
     static double sample_automation_fade_out(const Ref<Curve> &p_curve, const Ref<SfxClip> &p_clip, double p_value);

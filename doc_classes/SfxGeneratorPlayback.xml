@@ -4,7 +4,7 @@
 		Base of a synthesized clip.
 	</brief_description>
 	<description>
-		Assign a subclass to [member SfxClip.generator_playback] of a clip whose stream is an [AudioStreamGenerator]. One resource may serve many voices at once: keep per-voice state in what [method _create_state] returns. [method _update] runs on a worker thread.
+		Assign a subclass to [member SfxClip.generator_playback] of a clip whose stream is an [AudioStreamGenerator]. One resource may serve many voices at once: keep per-voice state in what [method _create_state] returns. [method _update] runs on the control thread of [GndSfxServer].
 	</description>
 	<tutorials>
 	</tutorials>

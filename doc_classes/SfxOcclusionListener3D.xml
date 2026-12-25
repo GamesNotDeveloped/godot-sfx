@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SfxOcclusionListener3D" inherits="Node3D" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Where walls between a sound and its hearer are looked for from.
+	</brief_description>
+	<description>
+		With [code]gnd_sfx/occlusion[/code] on, the rays from every [SfxPlayer3D] go to the current one of its viewport instead of the listener: to the hero's head, say, while the listener stays at the camera. Loudness and direction still follow the listener.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="clear_current">
+			<return type="void" />
+			<description>
+				The rays go to the listener again.
+			</description>
+		</method>
+		<method name="is_current" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Whether it is the one of its viewport.
+			</description>
+		</method>
+		<method name="make_current">
+			<return type="void" />
+			<description>
+				Makes it the one of its viewport.
+			</description>
+		</method>
+	</methods>
+</class>
