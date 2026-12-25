@@ -161,8 +161,14 @@ void GndSfxServer::frame() {
 
 void GndSfxServer::physics_frame() {
     SfxLock lock;
-    for (uint32_t i = 0; occlusion && i < live.size(); i++) {
-        occlude(live[i]);
+    if (!occlusion) {
+        return;
+    }
+    // as many as keep everyone's turn at OCCLUSION_INTERVAL, not all of them in one frame
+    int looks = int(live.size() * 1000 / (OCCLUSION_INTERVAL * Engine::get_singleton()->get_physics_ticks_per_second())) + 1;
+    for (uint32_t i = 0; looks > 0 && i < live.size(); i++) {
+        occlusion_turn = (occlusion_turn + 1) % live.size();
+        looks -= occlude(live[occlusion_turn]);
     }
 }
 
@@ -291,7 +297,7 @@ void GndSfxServer::place(Player *p_player, double p_delta) {
     if (p_delta <= 0.0 && occlusion && (!physics_apart || Engine::get_singleton()->is_in_physics_frame())) {
         occlude(p_player);
     }
-    double through = Math::move_toward(p_player->occlusion, occlusion && p_player->occluded ? 1.0 : 0.0, p_delta / OCCLUSION_TIME);
+    double through = Math::move_toward(p_player->occlusion, occlusion ? p_player->occluded : 0.0, p_delta / OCCLUSION_TIME);
     p_player->moved = p_player->moved || !(p_player->occlusion == through);
     p_player->occlusion = through;
 }
@@ -315,25 +321,47 @@ bool GndSfxServer::is_occlusion_listener(const Viewport *p_viewport, const Node 
 // SfxOcclusionListener3D, else the one it is heard by). A ray does not see the shape it
 // starts in, so one goes each way: what holds the sound (a door's own slab) or the listener (the
 // hero's body) is met by one of them only and is no wall; a wall is entered before it is left
-void GndSfxServer::occlude(Player *p_player) {
+bool GndSfxServer::occlude(Player *p_player) {
     uint64_t now = Time::get_singleton()->get_ticks_msec(), since = now - p_player->occluded_at;
     Vector3 here = p_player->transform.origin;
     double limit = p_player->attenuation.max_distance;
     Viewport *viewport = Object::cast_to<Viewport>(ObjectDB::get_instance(p_player->viewport));
     if (!viewport || !p_player->spatial || !p_player->listened || since < OCCLUSION_INTERVAL || (limit > 0.0 && p_player->distance > limit)) {
-        return;
+        return false;
     }
     const OcclusionListener *nearer = occlusion_listeners.getptr(p_player->viewport);
     Vector3 ear = nearer ? nearer->position : p_player->listener.origin;
     PhysicsDirectSpaceState3D *space = viewport->find_world_3d()->get_direct_space_state();
-    Dictionary in = space->intersect_ray(PhysicsRayQueryParameters3D::create(here, ear, occlusion_mask));
-    Dictionary out = in.is_empty() ? in : space->intersect_ray(PhysicsRayQueryParameters3D::create(ear, here, occlusion_mask));
-    p_player->occluded = !out.is_empty() && here.distance_to(out["position"]) >= here.distance_to(in["position"]) - 0.01;
+    Ref<PhysicsRayQueryParameters3D> query = PhysicsRayQueryParameters3D::create(here, ear, occlusion_mask);
+    auto hit = [&](const Vector3 &p_from, const Vector3 &p_to) {
+        query->set_from(p_from);
+        query->set_to(p_to);
+        return space->intersect_ray(query);
+    };
+    auto blocked = [&](const Vector3 &p_from, const Vector3 &p_to) {
+        Dictionary in = hit(p_from, p_to), out = in.is_empty() ? in : hit(p_to, p_from);
+        return !out.is_empty() && p_from.distance_to(out["position"]) >= p_from.distance_to(in["position"]) - 0.01;
+    };
+    // points spread evenly over a disc that faces the ear, the source itself the first of them
+    Vector3 way = here.direction_to(ear);
+    Vector3 side = way.cross(Math::abs(way.y) < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0)).normalized(), up = side.cross(way);
+    int samples = p_player->occlusion_radius > 0.0 ? OCCLUSION_SAMPLES : 1, reached = 0, hidden = 0;
+    for (int i = 0; i < samples; i++) {
+        double radius = p_player->occlusion_radius * Math::sqrt(double(i) / OCCLUSION_SAMPLES), angle = i * 2.399963; // the golden angle
+        Vector3 point = here + side * (radius * Math::cos(angle)) + up * (radius * Math::sin(angle));
+        if (i > 0 && blocked(here, point)) {
+            continue; // behind a wall the sound stands at: not a part of it
+        }
+        reached++;
+        hidden += blocked(point, ear);
+    }
+    p_player->occluded = double(hidden) / reached;
     if (since > OCCLUSION_INTERVAL * 3) { // it begins to play: as it is, not on its way there
-        p_player->occlusion = p_player->occluded ? 1.0 : 0.0;
+        p_player->occlusion = p_player->occluded;
         p_player->moved = true;
     }
     p_player->occluded_at = now;
+    return true;
 }
 
 // --- Cuts --------------------------------------------------------------------------------------

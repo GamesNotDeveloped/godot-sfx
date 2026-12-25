@@ -49,6 +49,8 @@ public:
     // their own places (SfxSpatialConfig.position): its own place says nothing of its voices'
     void set_hard_cut_enabled(bool p_value) { core.player->hard_cut = p_value; }
     bool get_hard_cut_enabled() const { return core.player->hard_cut; }
+    void set_occlusion_radius(double p_value) { core.player->occlusion_radius = MAX(p_value, 0.0); }
+    double get_occlusion_radius() const { return core.player->occlusion_radius; }
 
 protected:
     static void _bind_methods();

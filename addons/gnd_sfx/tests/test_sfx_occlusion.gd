@@ -185,3 +185,46 @@ func test_occlusion_listener_is_where_the_rays_go_and_nothing_else() -> void:
     other.free()
     await _wait(0.6)
     assert_almost_eq(await _level(), clear, 0.2, "None: from the listener again")
+
+
+## A shutter sliding down before the sound: the lows sink step by step, none of the steps a jump
+func test_closing_shutter_muffles_as_it_goes() -> void:
+    _switch(true)
+    await _play(100.0)
+    var shutter := _wall(-3.0, Vector3(8, 4, 0.2))
+    shutter.position.y = 3.0 # its edge at 1.0: past the sound's radius on the way
+    await _wait()
+    var clear := await _level()
+    var drops := []
+    for edge in [0.4, 0.2, 0.0, -0.2, -0.4, -0.6]:
+        shutter.position.y = edge + 2.0
+        await _wait()
+        drops.append(clear - await _level())
+    for step in range(1, drops.size()):
+        assert_between(drops[step] - drops[step - 1], -0.1, 2.6, "Steps %s" % [drops])
+    assert_between(drops[2], 1.5, 4.5, "Half shut, half muffled")
+    assert_almost_eq(drops[-1], 6.0, 1.5, "Shut")
+
+
+func test_no_radius_is_all_or_nothing() -> void:
+    _switch(true)
+    var player := await _play(100.0)
+    player.occlusion_radius = 0.0
+    var shutter := _wall(-3.0, Vector3(8, 4, 0.2))
+    shutter.position.y = 2.1
+    await _wait()
+    var clear := await _level()
+    shutter.position.y = 1.9
+    await _wait()
+    assert_almost_eq(clear - await _level(), 6.0, 1.5)
+
+
+## A wall right before the sound hides all of it: what of the disc is past the wall does not count
+func test_wall_at_the_sound_hides_it_whole() -> void:
+    _switch(true)
+    var player := await _play(100.0)
+    player.position.x = 3.0
+    var clear := await _level()
+    _wall(-5.7, Vector3(12, 12, 0.2))
+    await _wait()
+    assert_almost_eq(clear - await _level(), 6.0, 1.5)

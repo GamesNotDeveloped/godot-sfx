@@ -36,7 +36,8 @@ public:
         bool forced_cut = false, distance_cut = false; // the `cut` property; beyond gnd_sfx/hard_cut_distance
         bool hard_cut = true;
         double distance = 0.0; // to its listener, a frame ago
-        bool occluded = false; // something solid between the two
+        double occlusion_radius = 1.0; // how big the sound is to what stands in its way
+        double occluded = 0.0; // the share of it hidden from its listener, 0..1
         uint64_t occluded_at = 0; // ms, the last look
     };
 
@@ -53,6 +54,7 @@ private:
     };
     HashMap<uint64_t, OcclusionListener> occlusion_listeners; // by viewport, the current one
     uint64_t frame_at = 0;
+    uint32_t occlusion_turn = 0; // whose turn it is to be looked at, in `live`
     int max_real_voices = 128;
     double panning_strength = 0.5;
     bool doppler = false, occlusion = false, physics_apart = false; // physics on a thread of its own answers in its turn only
@@ -67,7 +69,7 @@ private:
     void physics_frame();
     int get_bus(const StringName &p_name);
     void place(Player *p_player, double p_delta);
-    void occlude(Player *p_player);
+    bool occlude(Player *p_player); // whether it was time to look
     void update_cut(Player *p_player);
     void check_hard_cuts(double p_delta);
 
@@ -85,6 +87,7 @@ public:
     static constexpr const char *OCCLUSION_SETTING = "gnd_sfx/occlusion";
     static constexpr const char *OCCLUSION_MASK_SETTING = "gnd_sfx/occlusion_mask";
     static constexpr uint64_t OCCLUSION_INTERVAL = 100; // ms between two looks
+    static constexpr int OCCLUSION_SAMPLES = 16; // points of the sound looked at
     static constexpr double OCCLUSION_TIME = 0.15; // s from clear to behind a wall
     static constexpr const char *SINGLETON = "GndSfxServer";
 

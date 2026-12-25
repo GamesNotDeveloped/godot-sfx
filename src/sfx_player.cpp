@@ -82,11 +82,14 @@ void SfxPlayer3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_panning_strength"), &SfxPlayer3D::get_panning_strength);
     ClassDB::bind_method(D_METHOD("set_hard_cut_enabled", "value"), &SfxPlayer3D::set_hard_cut_enabled);
     ClassDB::bind_method(D_METHOD("get_hard_cut_enabled"), &SfxPlayer3D::get_hard_cut_enabled);
+    ClassDB::bind_method(D_METHOD("set_occlusion_radius", "value"), &SfxPlayer3D::set_occlusion_radius);
+    ClassDB::bind_method(D_METHOD("get_occlusion_radius"), &SfxPlayer3D::get_occlusion_radius);
     ADD_PROPERTY(PropertyInfo(Variant::INT, "attenuation_model", PROPERTY_HINT_ENUM, "Inverse Distance,Inverse Square Distance,Logarithmic,Disabled"),
             "set_attenuation_model", "get_attenuation_model");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "unit_size", PROPERTY_HINT_RANGE, "0.01,100,0.01"), "set_unit_size", "get_unit_size");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "max_distance", PROPERTY_HINT_RANGE, "0,4096,1,or_greater"), "set_max_distance", "get_max_distance");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "hard_cut_enabled"), "set_hard_cut_enabled", "get_hard_cut_enabled");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "panning_strength", PROPERTY_HINT_RANGE, "0,3,0.01"), "set_panning_strength", "get_panning_strength");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "occlusion_radius", PROPERTY_HINT_RANGE, "0,10,0.01,or_greater,suffix:m"), "set_occlusion_radius", "get_occlusion_radius");
     sfx_bind_player_playback<SfxPlayer3D>();
 }

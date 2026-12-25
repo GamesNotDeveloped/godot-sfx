@@ -155,7 +155,10 @@ draws the first region.
 ## Occlusion
 
 With `gnd_sfx/occlusion` on, what is solid between a playing `SfxPlayer3D` and its listener muffles
-it: about 6 dB quieter, with less treble. Bodies on the layers of `gnd_sfx/occlusion_mask` count,
+it: hidden as a whole it is about 6 dB quieter, with less treble. The effect grows with the share
+that is hidden: 16 points over a disc of `SfxPlayer3D.occlusion_radius` (1 m; 0: one point, all or
+nothing) are looked at, so a door that shuts muffles the sound as it goes. Keep the radius within the
+depth of thin walls, or a part of the sound shows past them. Bodies on the layers of `gnd_sfx/occlusion_mask` count,
 looked for every 100 ms; a shape that holds the source or the ear itself does not. The rays go to the
 listener; where that is not what should be behind the wall (a camera far from the hero), an
 `SfxOcclusionListener3D` made current (`make_current()`) is where they go in its viewport. Off by
