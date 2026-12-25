@@ -398,10 +398,8 @@ SfxPan SfxMixer::pan_of(const SfxMixerClient *p_client, const Slot &p_slot) cons
         attenuation.max_distance = p_slot.spatial_max_distance >= 0.0 ? p_slot.spatial_max_distance : attenuation.max_distance;
     }
     SfxPan pan = sfx_spatial_pan(attenuation, p_client->transform.xform(p_slot.spatial_override ? p_slot.spatial_position : Vector3()), p_client->listener);
-    float through = Math::db_to_linear(p_client->occlusion * SfxVoiceMixer::OCCLUDED_DB);
-    pan.left *= through;
-    pan.right *= through;
-    pan.occlusion = p_client->occlusion;
+    pan.low = p_client->low;
+    pan.high = p_client->high;
     return pan;
 }
 

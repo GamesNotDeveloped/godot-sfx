@@ -4,7 +4,7 @@
 		Plays every player of the game.
 	</brief_description>
 	<description>
-		An Engine singleton made with the library, outside the scene tree. [SfxPlayer] and [SfxPlayer3D] are proxies of what it holds. A thread of its own runs their events ahead of the audio clock, and the engine's audio thread mixes them to the sample.
+		An Engine singleton made with the library, outside the scene tree. It holds the players, the occluders and the occlusion listeners, each by its [RID]; [SfxPlayer], [SfxPlayer3D], [SfxOccluder3D] and [SfxOcclusionListener3D] are proxies that call the methods below, and a game may call them itself. Whoever creates one frees it. A thread of its own runs their events ahead of the audio clock, and the engine's audio thread mixes them to the sample.
 		Call it by name, [code]GndSfxServer.get_stats()[/code]; a GDScript variable typed [code]GndSfxServer[/code] fails at run time.
 	</description>
 	<tutorials>
@@ -16,6 +16,368 @@
 				How the mixer copes: [code]clock[/code] (frames mixed), [code]voices[/code], [code]audible[/code], [code]late[/code] (commands that missed their sample), [code]underruns[/code] (streams not decoded in time), [code]refused[/code], [code]lookahead[/code] (seconds) and [code]decoded_bytes[/code].
 			</description>
 		</method>
+		<method name="occluder_create">
+			<return type="RID" />
+			<description>
+				An occluder without a node. It counts once it has a shape and a world. Free it with [method occluder_free].
+			</description>
+		</method>
+		<method name="occluder_free">
+			<return type="void" />
+			<param index="0" name="occluder" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="occluder_get_material">
+			<return type="SfxOccluderMaterial" />
+			<param index="0" name="occluder" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="occluder_get_shape">
+			<return type="Shape3D" />
+			<param index="0" name="occluder" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="occluder_is_enabled">
+			<return type="bool" />
+			<param index="0" name="occluder" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="occluder_set_enabled">
+			<return type="void" />
+			<param index="0" name="occluder" type="RID" />
+			<param index="1" name="enabled" type="bool" />
+			<description>
+				Off, it is as if it were not there.
+			</description>
+		</method>
+		<method name="occluder_set_material">
+			<return type="void" />
+			<param index="0" name="occluder" type="RID" />
+			<param index="1" name="material" type="SfxOccluderMaterial" />
+			<description>
+			</description>
+		</method>
+		<method name="occluder_set_shape">
+			<return type="void" />
+			<param index="0" name="occluder" type="RID" />
+			<param index="1" name="shape" type="Shape3D" />
+			<description>
+				The shape is kept and its changes are followed; it may be shared. See [member SfxOccluder3D.shape].
+			</description>
+		</method>
+		<method name="occluder_set_transform">
+			<return type="void" />
+			<param index="0" name="occluder" type="RID" />
+			<param index="1" name="transform" type="Transform3D" />
+			<description>
+			</description>
+		</method>
+		<method name="occluder_set_world">
+			<return type="void" />
+			<param index="0" name="occluder" type="RID" />
+			<param index="1" name="world" type="World3D" />
+			<description>
+				[code]null[/code]: nowhere.
+			</description>
+		</method>
+		<method name="occluder_shape_changed">
+			<return type="void" />
+			<param index="0" name="shape" type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="occlusion_listener_create">
+			<return type="RID" />
+			<description>
+				An occlusion listener without a node, see [SfxOcclusionListener3D]. Free it with [method occlusion_listener_free].
+			</description>
+		</method>
+		<method name="occlusion_listener_free">
+			<return type="void" />
+			<param index="0" name="listener" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="occlusion_listener_get_param">
+			<return type="Variant" />
+			<param index="0" name="listener" type="RID" />
+			<param index="1" name="param" type="int" enum="GndSfxServer.OcclusionListenerParam" />
+			<description>
+			</description>
+		</method>
+		<method name="occlusion_listener_is_current">
+			<return type="bool" />
+			<param index="0" name="listener" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="occlusion_listener_set_current">
+			<return type="void" />
+			<param index="0" name="listener" type="RID" />
+			<param index="1" name="current" type="bool" />
+			<description>
+				One is current in a viewport at a time. Without a viewport yet, it will be once it has one.
+			</description>
+		</method>
+		<method name="occlusion_listener_set_param">
+			<return type="void" />
+			<param index="0" name="listener" type="RID" />
+			<param index="1" name="param" type="int" enum="GndSfxServer.OcclusionListenerParam" />
+			<param index="2" name="value" type="Variant" />
+			<description>
+			</description>
+		</method>
+		<method name="occlusion_listener_set_position">
+			<return type="void" />
+			<param index="0" name="listener" type="RID" />
+			<param index="1" name="position" type="Vector3" />
+			<description>
+			</description>
+		</method>
+		<method name="occlusion_listener_set_viewport">
+			<return type="void" />
+			<param index="0" name="listener" type="RID" />
+			<param index="1" name="viewport" type="Viewport" />
+			<description>
+			</description>
+		</method>
+		<method name="player_check_hard_cut">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="camera" type="Camera3D" default="null" />
+			<description>
+			</description>
+		</method>
+		<method name="player_clear">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<description>
+				Cuts everything it plays.
+			</description>
+		</method>
+		<method name="player_create">
+			<return type="RID" />
+			<description>
+				A player without a node. Free it with [method player_free]. It is heard straight through until [method player_set_viewport] and [method player_set_transform] give it a place.
+			</description>
+		</method>
+		<method name="player_free">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="player_get_bank">
+			<return type="SfxBank" />
+			<param index="0" name="player" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="player_get_bus">
+			<return type="StringName" />
+			<param index="0" name="player" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="player_get_cut">
+			<return type="bool" />
+			<param index="0" name="player" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="player_get_event_visualization_state">
+			<return type="Dictionary" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="event" type="StringName" />
+			<description>
+			</description>
+		</method>
+		<method name="player_get_max_tracks">
+			<return type="int" />
+			<param index="0" name="player" type="RID" />
+			<description>
+			</description>
+		</method>
+		<method name="player_get_param">
+			<return type="float" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="param" type="int" enum="GndSfxServer.PlayerParam" />
+			<description>
+			</description>
+		</method>
+		<method name="player_get_parameter">
+			<return type="float" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="name" type="StringName" />
+			<description>
+			</description>
+		</method>
+		<method name="player_has_parameter">
+			<return type="bool" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="name" type="StringName" />
+			<description>
+			</description>
+		</method>
+		<method name="player_is_playing">
+			<return type="bool" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="event" type="StringName" />
+			<description>
+			</description>
+		</method>
+		<method name="player_modulate">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="event" type="StringName" />
+			<param index="2" name="parameters" type="Dictionary" />
+			<description>
+			</description>
+		</method>
+		<method name="player_play">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="event" type="StringName" />
+			<param index="2" name="offset_or_parameters" type="Variant" default="null" />
+			<param index="3" name="parameters" type="Dictionary" default="{}" />
+			<description>
+				As [method SfxPlayer.play].
+			</description>
+		</method>
+		<method name="player_play_automation">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="event" type="StringName" />
+			<param index="2" name="automation" type="StringName" />
+			<param index="3" name="value" type="float" default="0.0" />
+			<param index="4" name="restart" type="bool" default="false" />
+			<description>
+			</description>
+		</method>
+		<method name="player_seek">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="event" type="StringName" />
+			<param index="2" name="offset" type="float" />
+			<description>
+			</description>
+		</method>
+		<method name="player_set_bank">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="bank" type="SfxBank" />
+			<description>
+			</description>
+		</method>
+		<method name="player_set_bus">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="bus" type="StringName" />
+			<description>
+			</description>
+		</method>
+		<method name="player_set_cut">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="cut" type="bool" />
+			<description>
+			</description>
+		</method>
+		<method name="player_set_finished_callback">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="callback" type="Callable" />
+			<description>
+				Called without arguments when all of its sound is over.
+			</description>
+		</method>
+		<method name="player_set_max_tracks">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="max_tracks" type="int" />
+			<description>
+			</description>
+		</method>
+		<method name="player_set_param">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="param" type="int" enum="GndSfxServer.PlayerParam" />
+			<param index="2" name="value" type="float" />
+			<description>
+			</description>
+		</method>
+		<method name="player_set_parameter">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="name" type="StringName" />
+			<param index="2" name="value" type="float" />
+			<description>
+			</description>
+		</method>
+		<method name="player_set_parameter_values">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="values" type="PackedFloat64Array" />
+			<description>
+			</description>
+		</method>
+		<method name="player_set_parameters">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="parameters" type="Dictionary" />
+			<description>
+			</description>
+		</method>
+		<method name="player_set_paused">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="paused" type="bool" />
+			<description>
+			</description>
+		</method>
+		<method name="player_set_transform">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="transform" type="Transform3D" />
+			<description>
+			</description>
+		</method>
+		<method name="player_set_viewport">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="viewport" type="Viewport" />
+			<description>
+			</description>
+		</method>
+		<method name="player_stop">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="event_or_immediate" type="Variant" default="null" />
+			<param index="2" name="immediate" type="bool" default="false" />
+			<description>
+			</description>
+		</method>
+		<method name="player_stop_automation">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="event" type="StringName" />
+			<param index="2" name="automation" type="StringName" />
+			<param index="3" name="immediate" type="bool" default="false" />
+			<description>
+			</description>
+		</method>
+		<method name="player_sync">
+			<return type="void" />
+			<param index="0" name="player" type="RID" />
+			<param index="1" name="rebuild" type="bool" default="false" />
+			<description>
+				Reads the bank's contents again after they have changed. With [param rebuild] everything it plays is cut and its triggers begin anew.
+			</description>
+		</method>
 		<method name="wait_for_tick">
 			<return type="void" />
 			<description>
@@ -23,4 +385,32 @@
 			</description>
 		</method>
 	</methods>
+	<constants>
+		<constant name="PLAYER_PARAM_ATTENUATION_MODEL" value="0" enum="PlayerParam">
+		</constant>
+		<constant name="PLAYER_PARAM_UNIT_SIZE" value="1" enum="PlayerParam">
+		</constant>
+		<constant name="PLAYER_PARAM_MAX_DISTANCE" value="2" enum="PlayerParam">
+		</constant>
+		<constant name="PLAYER_PARAM_PANNING_STRENGTH" value="3" enum="PlayerParam">
+		</constant>
+		<constant name="PLAYER_PARAM_HARD_CUT_ENABLED" value="4" enum="PlayerParam">
+		</constant>
+		<constant name="PLAYER_PARAM_OCCLUSION_ENABLED" value="5" enum="PlayerParam">
+		</constant>
+		<constant name="PLAYER_PARAM_OCCLUSION_RADIUS" value="6" enum="PlayerParam">
+		</constant>
+		<constant name="OCCLUSION_LISTENER_PARAM_MODE" value="0" enum="OcclusionListenerParam">
+		</constant>
+		<constant name="OCCLUSION_LISTENER_PARAM_RAY_COUNT" value="1" enum="OcclusionListenerParam">
+		</constant>
+		<constant name="OCCLUSION_LISTENER_PARAM_SHAPE" value="2" enum="OcclusionListenerParam">
+		</constant>
+		<constant name="OCCLUSION_LISTENER_PARAM_DISC_NORMAL" value="3" enum="OcclusionListenerParam">
+		</constant>
+		<constant name="OCCLUSION_LISTENER_PARAM_ARC" value="4" enum="OcclusionListenerParam">
+		</constant>
+		<constant name="OCCLUSION_LISTENER_PARAM_ARC_DIRECTION" value="5" enum="OcclusionListenerParam">
+		</constant>
+	</constants>
 </class>

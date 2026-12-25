@@ -1,5 +1,7 @@
 #include "sfx_resources.hpp"
 
+#include "sfx_occluder.hpp"
+
 #include <vector>
 
 #include <godot_cpp/classes/audio_stream_mp3.hpp>
@@ -332,4 +334,16 @@ void SfxStreamLoopSupport::_bind_methods() {
     ClassDB::bind_static_method("SfxStreamLoopSupport", D_METHOD("set_persisted_loop_offset", "stream", "offset"),
             &SfxStreamLoopSupport::set_persisted_loop_offset);
     ClassDB::bind_static_method("SfxStreamLoopSupport", D_METHOD("get_loop_region", "stream"), &SfxStreamLoopSupport::get_loop_region);
+}
+
+void SfxOccluderMaterial::_bind_methods() {
+    SFX_BIND_FLOAT(SfxOccluderMaterial, transmission_low, UNIT_RANGE);
+    SFX_BIND_FLOAT(SfxOccluderMaterial, transmission_high, UNIT_RANGE);
+}
+
+void SfxOccluder3D::_bind_methods() {
+    SFX_BIND_PLAIN(SfxOccluder3D, enabled, Variant::BOOL);
+    SFX_BIND_RES(SfxOccluder3D, shape, "Shape3D");
+    SFX_BIND_RES(SfxOccluder3D, material, "SfxOccluderMaterial");
+    ClassDB::bind_method(D_METHOD("get_occluder"), &SfxOccluder3D::get_occluder);
 }

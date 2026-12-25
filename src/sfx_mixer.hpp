@@ -20,7 +20,7 @@ struct SfxMixerClient {
     bool listened = false; // there is a listener; without one a 3D player is not heard
     SfxAttenuation attenuation;
     Transform3D transform, listener;
-    double occlusion = 0.0; // 0..1, something solid between the two
+    float low = 1.0f, high = 1.0f; // how much what stands between the two lets through
     bool moved = true; // any of the above changed: the pans are worked out again
     double doppler = 1.0;
     int64_t finished_at = -1; // the frame its last voice ended at, until reported

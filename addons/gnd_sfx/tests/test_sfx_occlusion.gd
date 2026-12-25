@@ -30,23 +30,22 @@ func _switch(on: bool) -> void:
     ProjectSettings.set_setting(SETTING, on)
 
 
-func _wall(z: float, size: Vector3, layer := 1) -> StaticBody3D:
-    var body := StaticBody3D.new()
-    body.collision_layer = layer
-    var shape := CollisionShape3D.new()
-    shape.shape = BoxShape3D.new()
-    shape.shape.size = size
-    body.add_child(shape)
-    body.position.z = z
-    add_child_autofree(body)
-    return body
+func _wall(z: float, size: Vector3) -> SfxOccluder3D:
+    var shape := BoxShape3D.new()
+    shape.size = size
+    var wall := SfxOccluder3D.new()
+    wall.shape = shape
+    wall.position.z = z
+    add_child_autofree(wall)
+    return wall
 
 
-func _wait(seconds := 0.35) -> void:
+## A wall is all heard after about 0.36 s: the wait for a look, the easing and the lookahead
+func _wait(seconds := 0.5) -> void:
     await get_tree().create_timer(seconds, true, false, true).timeout
 
 
-## A tone 6 m ahead, played once the physics knows the bodies
+## A tone 6 m ahead
 func _play(hz: float) -> SfxPlayer3D:
     var data := PackedByteArray()
     data.resize(8820)
@@ -66,8 +65,6 @@ func _play(hz: float) -> SfxPlayer3D:
     player.bank = bank
     player.position.z = -6.0
     add_child_autofree(player)
-    await get_tree().physics_frame
-    await get_tree().physics_frame
     player.play(&"tone")
     await _wait()
     return player
@@ -103,7 +100,7 @@ func test_wall_muffles_the_highs_most_and_lets_go_when_gone() -> void:
         if hz < 1000.0:
             assert_almost_eq(drop, 6.0, 1.5, "Lows: quieter")
         else:
-            assert_gt(drop, 20.0, "Highs: gone")
+            assert_almost_eq(drop, 20.0, 1.5, "Highs: nearly gone")
         wall.free()
         await _wait(0.6)
         assert_almost_eq(await _level(), clear, 0.2, "The way is clear again")
@@ -119,7 +116,7 @@ func test_setting_changed_while_it_plays_is_heard_at_once() -> void:
     for i in 2:
         _switch(true)
         await _wait(0.6)
-        assert_lt(await _level(), clear - 20.0, "On")
+        assert_lt(await _level(), clear - 15.0, "On")
         _switch(false)
         await _wait(0.6)
         assert_almost_eq(await _level(), clear, 0.2, "Off")
@@ -151,12 +148,9 @@ func test_what_holds_the_sound_or_the_listener_is_no_wall() -> void:
     _wall(0.0, Vector3(1, 2, 1)) # the hero the listener is in
     await _wait()
     assert_almost_eq(await _level(), clear, 0.1)
-    _wall(-3.0, Vector3(4, 4, 0.5), 2)
-    await _wait()
-    assert_almost_eq(await _level(), clear, 0.1, "Not in gnd_sfx/occlusion_mask")
     _wall(-3.0, Vector3(4, 4, 0.5))
     await _wait()
-    assert_lt(await _level(), clear - 20.0, "A wall between the two is one all the same")
+    assert_lt(await _level(), clear - 15.0, "A wall between the two is one all the same")
 
 
 ## The camera before a level cut open, the hero in it: heard from the one, looked for from the other
@@ -174,7 +168,7 @@ func test_occlusion_listener_is_where_the_rays_go_and_nothing_else() -> void:
     add_child_autofree(hero)
     assert_true(hero.is_current(), "Asked for before it was in the tree")
     await _wait(0.6)
-    assert_lt(await _level(), clear - 20.0, "The wall is between the hero and the sound")
+    assert_lt(await _level(), clear - 15.0, "The wall is between the hero and the sound")
     hero.position.x = 3.0
     await _wait(0.6)
     assert_almost_eq(await _level(), clear, 0.2, "Past the wall, as loud as before: the camera did not move")
@@ -185,7 +179,7 @@ func test_occlusion_listener_is_where_the_rays_go_and_nothing_else() -> void:
     other.make_current()
     assert_false(hero.is_current(), "One at a time")
     await _wait(0.6)
-    assert_lt(await _level(), clear - 20.0)
+    assert_lt(await _level(), clear - 15.0)
     other.free()
     await _wait(0.6)
     assert_almost_eq(await _level(), clear, 0.2, "None: nothing is looked for")
@@ -273,3 +267,175 @@ func test_arc_looks_at_its_part_only() -> void:
         assert_gt(await _drop(clear), 4.5, "Up: hidden, shape %d" % shape)
         ears.arc_direction = Vector3.DOWN
         assert_almost_eq(await _drop(clear), 0.0, 0.3, "Down: in the open, shape %d" % shape)
+
+
+func _material(low: float, high: float) -> SfxOccluderMaterial:
+    var material := SfxOccluderMaterial.new()
+    material.transmission_low = low
+    material.transmission_high = high
+    return material
+
+
+func test_material_says_how_much_passes_and_walls_add_up() -> void:
+    _switch(true)
+    await _play(100.0)
+    var clear := await _level()
+    var wall := _wall(-2.0, Vector3(8, 8, 0.2))
+    wall.material = _material(0.25, 0.1)
+    assert_almost_eq(await _drop(clear), 12.0, 1.0, "A quarter of the lows")
+    _wall(-4.0, Vector3(8, 8, 0.2))
+    assert_almost_eq(await _drop(clear), 18.0, 1.0, "And half of that")
+    wall.material.transmission_low = 1.0
+    wall.material.transmission_high = 1.0
+    await _wait()
+    assert_almost_eq(await _drop(clear), 6.0, 1.0, "The first lets everything through now")
+
+
+## What the wall takes off is the wall's, not the distance's
+func test_wall_takes_the_same_near_and_far() -> void:
+    _switch(true)
+    var player := await _play(2500.0)
+    var drops := []
+    for z in [-3.0, -12.0, -30.0]:
+        player.position.z = z
+        await _wait()
+        var clear := await _level()
+        var wall := _wall(-1.0, Vector3(20, 20, 0.2))
+        drops.append(await _drop(clear))
+        wall.free()
+        await _wait()
+    assert_almost_eq(drops[1], drops[0], 0.5, str(drops))
+    assert_almost_eq(drops[2], drops[0], 0.5, str(drops))
+
+
+func test_switch_of_one_player() -> void:
+    _switch(true)
+    var player := await _play(100.0)
+    var clear := await _level()
+    _wall(-3.0, Vector3(8, 8, 0.2))
+    assert_almost_eq(await _drop(clear), 6.0, 1.0)
+    player.occlusion_enabled = false
+    await _wait()
+    assert_almost_eq(await _level(), clear, 0.1)
+
+
+func test_every_shape_stands_in_the_way() -> void:
+    _switch(true)
+    await _play(100.0)
+    ears.mode = SfxOcclusionListener3D.SINGLE_RAY
+    var clear := await _level()
+    var sphere := SphereShape3D.new()
+    var capsule := CapsuleShape3D.new()
+    var cylinder := CylinderShape3D.new()
+    var convex := ConvexPolygonShape3D.new()
+    convex.points = [Vector3(-1, -1, 0), Vector3(1, -1, 0), Vector3(0, 1, 0), Vector3(0, 0, 0.5), Vector3(0, 0, -0.5)] as PackedVector3Array
+    var concave := ConcavePolygonShape3D.new()
+    concave.set_faces([Vector3(-1, -1, 0), Vector3(1, -1, 0), Vector3(0, 1, 0)] as PackedVector3Array)
+    for shape: Shape3D in [sphere, capsule, cylinder, convex, concave]:
+        var wall := _wall(-3.0, Vector3.ONE)
+        wall.shape = shape
+        assert_almost_eq(await _drop(clear), 6.0, 1.0, "%s in the way" % shape.get_class())
+        wall.position.x = 1.2
+        await _wait()
+        assert_almost_eq(await _level(), clear, 0.1, "%s moved aside" % shape.get_class())
+        wall.free()
+
+
+## No node: a shape on the server, shared by two and changing
+func test_occluders_live_on_the_server() -> void:
+    _switch(true)
+    await _play(100.0)
+    var clear := await _level()
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(8, 8, 0.2)
+    var walls: Array[RID] = []
+    for z in [-2.0, -4.0]:
+        var wall := GndSfxServer.occluder_create()
+        GndSfxServer.occluder_set_shape(wall, shape)
+        GndSfxServer.occluder_set_transform(wall, Transform3D(Basis(), Vector3(0, 0, z)))
+        GndSfxServer.occluder_set_world(wall, get_tree().root.find_world_3d())
+        walls.append(wall)
+    assert_almost_eq(await _drop(clear), 12.0, 1.0, "Two walls of one shape")
+    shape.size = Vector3(0.01, 0.01, 0.01)
+    shape.size.y = 0.02
+    await _wait()
+    assert_almost_eq(await _level(), clear, 0.5, "Both shrank with it")
+    GndSfxServer.occluder_free(walls[0])
+    shape.size = Vector3(8, 8, 0.2)
+    assert_almost_eq(await _drop(clear), 6.0, 1.0, "The one left still follows the shape")
+    GndSfxServer.occluder_free(walls[1])
+    await _wait()
+    assert_almost_eq(await _level(), clear, 0.1)
+
+
+func _tone_bank(hz: float) -> SfxBank:
+    var player := await _play(hz)
+    var bank: SfxBank = player.bank
+    player.free()
+    return bank
+
+
+## Everything on the server: the player, the wall and where it is listened from
+func test_no_node_at_all() -> void:
+    _switch(true)
+    var bank := await _tone_bank(100.0)
+    ears.free()
+    var player: RID = GndSfxServer.player_create()
+    var done := [0]
+    GndSfxServer.player_set_finished_callback(player, func() -> void: done[0] += 1)
+    GndSfxServer.player_set_bus(player, BUS)
+    GndSfxServer.player_set_bank(player, bank)
+    GndSfxServer.player_set_viewport(player, get_viewport())
+    GndSfxServer.player_set_transform(player, Transform3D(Basis(), Vector3(0, 0, -6)))
+    GndSfxServer.player_play(player, &"tone")
+    assert_true(GndSfxServer.player_is_playing(player, &"tone"))
+    await _wait()
+    var clear := await _level()
+    assert_gt(clear, -60.0, "Heard")
+    var listener := GndSfxServer.occlusion_listener_create()
+    GndSfxServer.occlusion_listener_set_viewport(listener, get_viewport())
+    GndSfxServer.occlusion_listener_set_current(listener, true)
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(8, 8, 0.2)
+    var wall := GndSfxServer.occluder_create()
+    GndSfxServer.occluder_set_shape(wall, shape)
+    GndSfxServer.occluder_set_transform(wall, Transform3D(Basis(), Vector3(0, 0, -3)))
+    GndSfxServer.occluder_set_world(wall, get_viewport().find_world_3d())
+    assert_almost_eq(await _drop(clear), 6.0, 1.0, "Muffled")
+    GndSfxServer.player_set_param(player, GndSfxServer.PLAYER_PARAM_OCCLUSION_ENABLED, 0)
+    await _wait()
+    assert_almost_eq(await _level(), clear, 0.1, "Not this one")
+    GndSfxServer.player_stop(player, &"tone", true)
+    await _wait()
+    assert_eq(done[0], 1, "finished")
+    GndSfxServer.occluder_free(wall)
+    GndSfxServer.occlusion_listener_free(listener)
+    GndSfxServer.player_free(player)
+
+
+func test_one_occlusion_listener_is_current_at_a_time() -> void:
+    var other := SfxOcclusionListener3D.new()
+    other.make_current()
+    assert_true(other.is_current(), "To be, once in the tree")
+    add_child_autofree(other)
+    assert_true(other.is_current())
+    assert_false(ears.is_current())
+    remove_child(other)
+    add_child(other)
+    assert_true(other.is_current(), "Back in the tree")
+    other.clear_current()
+    assert_false(other.is_current())
+
+
+func test_occluder_switched_off_is_not_there() -> void:
+    _switch(true)
+    await _play(100.0)
+    var clear := await _level()
+    var wall := _wall(-3.0, Vector3(8, 8, 0.2))
+    assert_true(wall.enabled)
+    for turn in 2:
+        wall.enabled = false
+        await _wait()
+        assert_almost_eq(await _level(), clear, 0.1, "Off")
+        wall.enabled = true
+        assert_almost_eq(await _drop(clear), 6.0, 1.0, "On")

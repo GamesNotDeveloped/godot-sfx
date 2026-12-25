@@ -51,7 +51,7 @@ struct SfxRing {
 struct SfxPan {
     float left = 1.0f, right = 1.0f;
     bool spatial = false; // the quieter it is heard, the duller
-    float occlusion = 0.0f; // 0..1, something solid in the way
+    float low = 1.0f, high = 1.0f; // how much of the lows and the highs what stands in the way lets through
 };
 
 struct SfxCommand {
@@ -78,8 +78,7 @@ public:
     static constexpr uint32_t COMMANDS = 16384;
     static constexpr double SHELF_HZ = 5000.0; // AudioStreamPlayer3D.attenuation_filter_cutoff_hz
     static constexpr double SHELF_DB = -24.0; // AudioStreamPlayer3D.attenuation_filter_db
-    // What a wall does to a sound: quieter as a whole, and the same shelf lower and deeper
-    static constexpr double OCCLUDED_DB = -6.0, OCCLUDED_HZ = 800.0, OCCLUDED_SHELF_DB = -12.0;
+    static constexpr double OCCLUDED_HZ = 800.0; // where a wall's lows end and its highs begin
 
     SfxVoiceMixer();
 
@@ -128,6 +127,22 @@ private:
         }
         float peak() const { return MAX(value, target); }
     };
+    // A high shelf (the engine's AudioFilterSW::HIGHSHELF at resonance 1), tuned once per segment
+    struct Shelf {
+        float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
+        SfxStereo x1, x2, y1, y2;
+        void tune(double p_hz, double p_gain, double p_rate);
+        SfxStereo run(const SfxStereo &p_in) {
+            SfxStereo out;
+            out.left = b0 * p_in.left + b1 * x1.left + b2 * x2.left - a1 * y1.left - a2 * y2.left;
+            out.right = b0 * p_in.right + b1 * x1.right + b2 * x2.right - a1 * y1.right - a2 * y2.right;
+            x2 = x1;
+            x1 = p_in;
+            y2 = y1;
+            y1 = out;
+            return out;
+        }
+    };
     struct Node {
         SfxCommand command;
         int next = -1;
@@ -141,11 +156,12 @@ private:
         int bus = 0;
         int64_t loop_begin = 0, loop_end = 0;
         double position = 0.0, rate = 1.0;
-        Ramp gain, left, right, occlusion;
+        Ramp gain, left, right, low, high;
         bool spatial = false;
         float edge = 1.0f;
         float weight = 1.0f, weight_target = 1.0f; // 0: virtual, it only keeps its place
-        float x1[2] = {}, x2[2] = {}, y1[2] = {}, y2[2] = {}; // the shelf filter's history
+        Shelf distance, wall;
+        float loudness() const { return gain.peak() * MAX(left.peak(), right.peak()) * low.peak(); }
     };
 
     std::unique_ptr<Voice[]> voices{ new Voice[MAX_VOICES] };

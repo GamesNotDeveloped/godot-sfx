@@ -10,30 +10,12 @@ static bool editor() {
 }
 
 SfxPlayerCore::SfxPlayerCore(Node *p_owner) :
-        owner(p_owner), server(GndSfxServer::get_singleton()), player(server->create_player(p_owner)) {
-    player->runtime->set_slot_capacity(max_tracks);
+        owner(p_owner), server(GndSfxServer::get_singleton()), player(server->player_create()) {
+    server->player_set_finished_callback(player, Callable(p_owner, "emit_signal").bind(StringName("finished")));
 }
 
 SfxPlayerCore::~SfxPlayerCore() {
-    server->free_player(player);
-}
-
-SfxPlayerCore::Access::Access(SfxPlayerCore *p_core) :
-        core(p_core) {
-    core->server->begin(core->player);
-}
-
-SfxPlayerCore::Access::~Access() {
-    core->server->get_mixer()->wake(core->player);
-}
-
-// The bank's recordings are decoded here, on the main thread, before anything asks for them
-void SfxPlayerCore::prepare_bank() {
-    for (uint32_t i = 0; bank.is_valid() && i < bank->events.items.size(); i++) {
-        if (bank->events.items[i].is_valid()) {
-            server->get_mixer()->prepare(player, bank->events.items[i]);
-        }
-    }
+    server->player_free(player);
 }
 
 void SfxPlayerCore::notification(int p_what) {
@@ -46,51 +28,33 @@ void SfxPlayerCore::notification(int p_what) {
                 playback_enabled = false;
                 notify_playback_property_list_changed();
             }
-            server->set_player_viewport(player, owner->get_viewport());
-            server->set_player_paused(player, !owner->can_process());
+            server->player_set_viewport(player, owner->get_viewport());
+            server->player_set_paused(player, !owner->can_process());
             break;
         case Node::NOTIFICATION_READY:
             watch_sources(true);
-            prepare_bank();
             sync_values(true); // a bank with triggers or derived parameters has work before any play()
             break;
         case Node::NOTIFICATION_EXIT_TREE: // it is silent and its time stands; back in, it plays on
             watch_sources(false);
-            server->set_player_paused(player, true);
-            server->set_player_viewport(player, nullptr);
+            server->player_set_paused(player, true);
+            server->player_set_viewport(player, nullptr);
             break;
         case Node::NOTIFICATION_PAUSED:
         case Node::NOTIFICATION_UNPAUSED:
         case Node::NOTIFICATION_DISABLED:
         case Node::NOTIFICATION_ENABLED:
-            server->set_player_paused(player, !owner->is_inside_tree() || !owner->can_process());
+            server->player_set_paused(player, !owner->is_inside_tree() || !owner->can_process());
             break;
     }
 }
 
 void SfxPlayerCore::set_bank(const Ref<SfxBank> &p_bank) {
     watch_sources(false);
-    {
-        Access access(this);
-        bank = p_bank;
-        player->runtime->set_bank(bank);
-        player->sources.clear();
-    }
-    prepare_bank();
+    server->player_set_bank(player, p_bank);
     watch_sources(owner->is_inside_tree());
     sanitize_playback_selection();
-    notify_playback_property_list_changed();
     owner->notify_property_list_changed();
-}
-
-void SfxPlayerCore::set_max_tracks(int p_value) {
-    max_tracks = p_value;
-    sync_values(true);
-}
-
-void SfxPlayerCore::set_bus(const StringName &p_value) {
-    bus = p_value;
-    server->set_player_bus(player, bus);
 }
 
 void SfxPlayerCore::set_playback_enabled(bool p_value) {
@@ -116,100 +80,13 @@ void SfxPlayerCore::set_playback_automation_value(double p_value) {
 }
 
 void SfxPlayerCore::sync_values(bool p_rebuild) {
-    {
-        Access access(this);
-        if (p_rebuild) {
-            player->runtime->clear();
-            player->runtime->release_slots();
-        }
-        player->runtime->set_slot_capacity(max_tracks);
-    }
-    set_bus(bus);
+    server->player_sync(player, p_rebuild);
     sync_editor_playback();
 }
 
 Ref<SfxEvent> SfxPlayerCore::find_event(const StringName &p_name) const {
+    Ref<SfxBank> bank = server->player_get_bank(player);
     return bank.is_valid() && !p_name.is_empty() ? bank->get_event(p_name) : Ref<SfxEvent>();
-}
-
-void SfxPlayerCore::play(const StringName &p_event_name, const Variant &p_offset_or_parameters, const Dictionary &p_parameters) {
-    Ref<SfxEvent> event = find_event(p_event_name);
-    if (event.is_null() || player->is_cut()) {
-        return;
-    }
-    server->get_mixer()->prepare(player, event); // a clip may have got another stream meanwhile
-    Access access(this);
-    bool dictionary = p_offset_or_parameters.get_type() == Variant::DICTIONARY;
-    double offset = !dictionary && p_offset_or_parameters.booleanize() ? double(p_offset_or_parameters) : 0.0;
-    player->runtime->play(event, offset, dictionary ? Dictionary(p_offset_or_parameters) : p_parameters);
-}
-
-void SfxPlayerCore::seek(const StringName &p_event_name, double p_offset) {
-    Access access(this);
-    player->runtime->seek(p_event_name, p_offset);
-}
-
-void SfxPlayerCore::modulate(const StringName &p_event_name, const Dictionary &p_parameters) {
-    Access access(this);
-    player->runtime->modulate(p_event_name, p_parameters);
-}
-
-void SfxPlayerCore::set_parameters(const Dictionary &p_parameters) {
-    Access access(this);
-    player->runtime->set_parameters(p_parameters);
-}
-
-void SfxPlayerCore::set_parameter(const StringName &p_name, double p_value) {
-    Access access(this);
-    if (!player->runtime->set_parameter(p_name, p_value)) {
-        WARN_PRINT_ONCE(vformat("%s: the bank declares no parameter %s", owner->get_name(), p_name));
-    }
-}
-
-void SfxPlayerCore::set_parameter_values(const PackedFloat64Array &p_values) {
-    Access access(this);
-    player->runtime->set_parameter_values(p_values);
-}
-
-double SfxPlayerCore::get_parameter(const StringName &p_name) {
-    SfxLock lock;
-    return player->runtime->get_parameter(p_name);
-}
-
-void SfxPlayerCore::stop(const Variant &p_event_name_or_immediate, bool p_immediate) {
-    Access access(this);
-    player->runtime->stop(p_event_name_or_immediate, p_immediate);
-}
-
-bool SfxPlayerCore::is_playing(const StringName &p_event_name) {
-    SfxLock lock;
-    return player->runtime->is_playing(p_event_name);
-}
-
-Dictionary SfxPlayerCore::get_event_visualization_state(const StringName &p_event_name) {
-    Access access(this);
-    return player->runtime->get_event_visualization_state(p_event_name);
-}
-
-void SfxPlayerCore::play_automation(const StringName &p_event_name, const StringName &p_automation, double p_value, bool p_restart) {
-    Access access(this);
-    Ref<SfxEvent> event = find_event(p_event_name);
-    if (event.is_valid()) {
-        player->runtime->play_automation(event, p_automation, p_value, p_restart);
-    }
-}
-
-void SfxPlayerCore::stop_automation(const StringName &p_event_name, const StringName &p_automation, bool p_immediate) {
-    Access access(this);
-    Ref<SfxEvent> event = find_event(p_event_name);
-    if (event.is_valid()) {
-        player->runtime->stop_automation(event, p_automation, p_immediate);
-    }
-}
-
-void SfxPlayerCore::clear() {
-    Access access(this);
-    player->runtime->clear();
 }
 
 // --- Inspector ---------------------------------------------------------------------------------
@@ -220,6 +97,7 @@ void SfxPlayerCore::validate_property(PropertyInfo &p_property) const {
     if (p_property.name != StringName("playback_effect") && p_property.name != StringName("playback_automation")) {
         return;
     }
+    Ref<SfxBank> bank = server->player_get_bank(player);
     PackedStringArray options;
     options.push_back(NONE_OPTION);
     if (p_property.name == StringName("playback_effect")) {
@@ -246,6 +124,7 @@ void SfxPlayerCore::validate_property(PropertyInfo &p_property) const {
 }
 
 void SfxPlayerCore::get_property_list(List<PropertyInfo> *p_list) const {
+    Ref<SfxBank> bank = server->player_get_bank(player);
     if (bank.is_null()) {
         return;
     }
@@ -262,16 +141,16 @@ bool SfxPlayerCore::set(const StringName &p_name, const Variant &p_value) {
     if (!name.begins_with(PARAMETERS_PREFIX)) {
         return false;
     }
-    set_parameter(name.substr(strlen(PARAMETERS_PREFIX)), p_value);
+    server->player_set_parameter(player, name.substr(strlen(PARAMETERS_PREFIX)), p_value);
     return true;
 }
 
 bool SfxPlayerCore::get(const StringName &p_name, Variant &r_ret) {
     String name = p_name;
-    if (!name.begins_with(PARAMETERS_PREFIX) || !player->runtime->has_parameter(name.substr(strlen(PARAMETERS_PREFIX)))) {
+    if (!name.begins_with(PARAMETERS_PREFIX) || !server->player_has_parameter(player, name.substr(strlen(PARAMETERS_PREFIX)))) {
         return false;
     }
-    r_ret = get_parameter(name.substr(strlen(PARAMETERS_PREFIX)));
+    r_ret = server->player_get_parameter(player, name.substr(strlen(PARAMETERS_PREFIX)));
     return true;
 }
 
@@ -314,6 +193,7 @@ void SfxPlayerCore::watch_sources(bool p_watch) {
         }
     }
     watched.clear();
+    Ref<SfxBank> bank = server->player_get_bank(player);
     if (!p_watch || !editor() || bank.is_null()) {
         return;
     }
@@ -337,7 +217,6 @@ void SfxPlayerCore::watch_sources(bool p_watch) {
 
 void SfxPlayerCore::source_changed() {
     sanitize_playback_selection();
-    prepare_bank();
     sync_values();
 }
 
@@ -358,9 +237,9 @@ void SfxPlayerCore::sync_editor_playback() {
     preview_value = playback_automation_value;
     if (!playback_enabled || playback_effect.is_empty()) {
         if (was_playing) {
-            stop(was_effect, false);
+            server->player_stop(player, was_effect);
         } else {
-            clear();
+            server->player_clear(player);
         }
         return;
     }
@@ -369,9 +248,9 @@ void SfxPlayerCore::sync_editor_playback() {
         parameters[playback_automation] = playback_automation_value;
     }
     if (config_changed) {
-        clear();
-        play(playback_effect, 0.0, parameters);
+        server->player_clear(player);
+        server->player_play(player, playback_effect, parameters);
     } else if (!playback_automation.is_empty()) {
-        modulate(playback_effect, parameters);
+        server->player_modulate(player, playback_effect, parameters);
     }
 }

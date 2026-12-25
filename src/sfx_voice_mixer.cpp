@@ -87,7 +87,7 @@ void SfxVoiceMixer::choose_audible() {
     for (int i = 0; i < MAX_VOICES; i++) {
         const Voice &voice = voices[i];
         if (voice.used && !voice.ended && !voice.paused) {
-            loudness[count++] = voice.gain.peak() * MAX(voice.left.peak(), voice.right.peak());
+            loudness[count++] = voice.loudness();
         }
     }
     int limit = max_real_voices.load(std::memory_order_relaxed);
@@ -100,7 +100,7 @@ void SfxVoiceMixer::choose_audible() {
     for (int i = 0; i < MAX_VOICES; i++) {
         Voice &voice = voices[i];
         if (voice.used) {
-            voice.weight_target = count <= limit || voice.gain.peak() * MAX(voice.left.peak(), voice.right.peak()) > threshold ? 1.0f : 0.0f;
+            voice.weight_target = count <= limit || voice.loudness() > threshold ? 1.0f : 0.0f;
             heard += voice.weight_target > 0.0f && !voice.ended && !voice.paused;
         }
     }
@@ -124,12 +124,11 @@ void SfxVoiceMixer::execute(Voice &r_voice, int p_index, const SfxCommand &p_com
             r_voice.gain.set(p_command.gain);
             r_voice.left.set(p_command.pan.left);
             r_voice.right.set(p_command.pan.right);
-            r_voice.occlusion.set(p_command.pan.occlusion);
+            r_voice.low.set(p_command.pan.low);
+            r_voice.high.set(p_command.pan.high);
             r_voice.spatial = p_command.pan.spatial;
             r_voice.weight = r_voice.weight_target = 1.0f;
-            for (int i = 0; i < 2; i++) {
-                r_voice.x1[i] = r_voice.x2[i] = r_voice.y1[i] = r_voice.y2[i] = 0.0f;
-            }
+            r_voice.distance = r_voice.wall = Shelf();
             if (p_now > p_command.at) {
                 // late: it joins where it should be by now, in step with what started on time
                 late.fetch_add(1, std::memory_order_relaxed);
@@ -156,7 +155,8 @@ void SfxVoiceMixer::execute(Voice &r_voice, int p_index, const SfxCommand &p_com
         case SfxCommand::PAN:
             r_voice.left.go(p_command.pan.left, p_command.ramp);
             r_voice.right.go(p_command.pan.right, p_command.ramp);
-            r_voice.occlusion.go(p_command.pan.occlusion, p_command.ramp);
+            r_voice.low.go(p_command.pan.low, p_command.ramp);
+            r_voice.high.go(p_command.pan.high, p_command.ramp);
             r_voice.spatial = p_command.pan.spatial;
             break;
         case SfxCommand::BUS:
@@ -197,7 +197,7 @@ void SfxVoiceMixer::render_voice(Voice &r_voice, int p_index, int p_frames) {
         if (r_voice.used && !r_voice.ended) {
             if (r_voice.paused && r_voice.edge <= 0.0f) {
                 // frozen where it is
-            } else if ((r_voice.weight <= 0.0f && weight_step <= 0.0f) || r_voice.gain.peak() * MAX(r_voice.left.peak(), r_voice.right.peak()) <= 0.0f) {
+            } else if ((r_voice.weight <= 0.0f && weight_step <= 0.0f) || r_voice.loudness() <= 0.0f) {
                 skip_segment(r_voice, p_index, frames);
             } else {
                 render_segment(r_voice, p_index, &buses[r_voice.bus][done], frames, weight_step);
@@ -223,7 +223,8 @@ void SfxVoiceMixer::skip_segment(Voice &r_voice, int p_index, int p_frames) {
     r_voice.gain.skip(p_frames);
     r_voice.left.skip(p_frames);
     r_voice.right.skip(p_frames);
-    r_voice.occlusion.skip(p_frames);
+    r_voice.low.skip(p_frames);
+    r_voice.high.skip(p_frames);
     advance(r_voice, p_frames * r_voice.rate);
     step_edge(r_voice, p_index, p_frames);
 }
@@ -290,23 +291,25 @@ bool SfxVoiceMixer::fetch(Voice &r_voice, SfxStereo &r_frame) {
     return true;
 }
 
+void SfxVoiceMixer::Shelf::tune(double p_hz, double p_gain, double p_rate) {
+    double omega = Math::TAU * MIN(p_hz, p_rate * 0.49) / p_rate, s = std::sin(omega), c = std::cos(omega), g = p_gain, beta = std::sqrt(g);
+    double a0 = (g + 1.0) - (g - 1.0) * c + beta * s;
+    b0 = float(g * ((g + 1.0) + (g - 1.0) * c + beta * s) / a0);
+    b1 = float(-2.0 * g * ((g - 1.0) + (g + 1.0) * c) / a0);
+    b2 = float(g * ((g + 1.0) + (g - 1.0) * c - beta * s) / a0);
+    a1 = float(2.0 * ((g - 1.0) - (g + 1.0) * c) / a0);
+    a2 = float(((g + 1.0) - (g - 1.0) * c - beta * s) / a0);
+}
+
 void SfxVoiceMixer::render_segment(Voice &r_voice, int p_index, SfxStereo *r_out, int p_frames, float p_weight_step) {
-    // AudioStreamPlayer3D's own high shelf (AudioFilterSW::HIGHSHELF at resonance 1), once per segment:
-    // its depth follows the level heard, the voice's gain and its distance (left and right share its power)
-    bool filtered = r_voice.spatial;
-    float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
+    // As AudioStreamPlayer3D has it, the quieter a sound is heard, for its gain and its distance (left and
+    // right share its power), the duller; what stands in the way has a shelf of its own
+    bool filtered = r_voice.spatial, walled = filtered && MIN(r_voice.low.value, r_voice.high.value) < 0.999f;
     if (filtered) {
-        double rate = mix_rate.load(std::memory_order_relaxed), occlusion = r_voice.occlusion.value;
-        double omega = Math::TAU * MIN(SHELF_HZ * std::pow(OCCLUDED_HZ / SHELF_HZ, occlusion), rate * 0.49) / rate, s = std::sin(omega), c = std::cos(omega);
-        double level = r_voice.gain.value * std::hypot(r_voice.left.value, r_voice.right.value);
-        double g = Math::db_to_linear((1.0 - MIN(1.0, level)) * SHELF_DB + occlusion * OCCLUDED_SHELF_DB), beta = std::sqrt(g);
-        double a0 = (g + 1.0) - (g - 1.0) * c + beta * s;
-        b0 = float(g * ((g + 1.0) + (g - 1.0) * c + beta * s) / a0);
-        b1 = float(-2.0 * g * ((g - 1.0) + (g + 1.0) * c) / a0);
-        b2 = float(g * ((g + 1.0) + (g - 1.0) * c - beta * s) / a0);
-        a1 = float(2.0 * ((g - 1.0) - (g + 1.0) * c) / a0);
-        a2 = float(((g + 1.0) - (g - 1.0) * c - beta * s) / a0);
-        r_voice.occlusion.skip(p_frames);
+        double rate = mix_rate.load(std::memory_order_relaxed), level = r_voice.gain.value * std::hypot(r_voice.left.value, r_voice.right.value);
+        r_voice.distance.tune(SHELF_HZ, Math::db_to_linear((1.0 - MIN(1.0, level)) * SHELF_DB), rate);
+        r_voice.wall.tune(OCCLUDED_HZ, std::sqrt(CLAMP(r_voice.high.value / MAX(r_voice.low.value, 0.001f), 0.001f, 1.0f)), rate); // the engine's formula squares it
+        r_voice.high.skip(p_frames);
     }
     double edge = r_voice.ring ? 0.0 : double(r_voice.loop ? r_voice.loop_end : r_voice.pcm->frames);
     for (int i = 0; i < p_frames; i++) {
@@ -317,17 +320,11 @@ void SfxVoiceMixer::render_segment(Voice &r_voice, int p_index, SfxStereo *r_out
             r_voice.primed = false;
         }
         if (filtered) {
-            float in[2] = { frame.left, frame.right }, out[2];
-            for (int channel = 0; channel < 2; channel++) {
-                out[channel] = b0 * in[channel] + b1 * r_voice.x1[channel] + b2 * r_voice.x2[channel] - a1 * r_voice.y1[channel] - a2 * r_voice.y2[channel];
-                r_voice.x2[channel] = r_voice.x1[channel];
-                r_voice.x1[channel] = in[channel];
-                r_voice.y2[channel] = r_voice.y1[channel];
-                r_voice.y1[channel] = out[channel];
-            }
-            frame = { out[0], out[1] };
+            frame = r_voice.distance.run(frame);
+            SfxStereo muffled = r_voice.wall.run(frame); // always, so that it does not click when it sets in
+            frame = walled ? muffled : frame;
         }
-        float gain = r_voice.gain.next() * r_voice.edge * r_voice.weight;
+        float gain = r_voice.gain.next() * r_voice.low.next() * r_voice.edge * r_voice.weight;
         r_out[i].left += frame.left * gain * r_voice.left.next();
         r_out[i].right += frame.right * gain * r_voice.right.next();
         r_voice.weight += p_weight_step;

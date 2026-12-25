@@ -1,4 +1,5 @@
 #include "sfx_mixer_stream.hpp"
+#include "sfx_occluder.hpp"
 #include "sfx_occlusion_listener.hpp"
 #include "sfx_player.hpp"
 
@@ -31,6 +32,8 @@ static void initialize(ModuleInitializationLevel p_level) {
     GDREGISTER_CLASS(SfxMixer);
     GDREGISTER_CLASS(SfxPlayer);
     GDREGISTER_CLASS(SfxPlayer3D);
+    GDREGISTER_CLASS(SfxOccluderMaterial);
+    GDREGISTER_CLASS(SfxOccluder3D);
     GDREGISTER_CLASS(SfxOcclusionListener3D);
     GDREGISTER_ABSTRACT_CLASS(GndSfxServer);
     GDREGISTER_INTERNAL_CLASS(SfxMixerStreamPlayback);

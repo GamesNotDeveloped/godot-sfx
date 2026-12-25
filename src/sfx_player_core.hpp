@@ -1,7 +1,8 @@
 #pragma once
 
 // What SfxPlayer and SfxPlayer3D share (composed: one extends Node, the other Node3D): the exported
-// values, the calls handed to the player the server holds (GndSfxServer::Player), the inspector's preview
+// calls handed to the player GndSfxServer holds for it, and what is the node's own: when it is in the
+// tree and paused, and the inspector with its preview
 
 #include "gnd_sfx_server.hpp"
 
@@ -16,13 +17,10 @@ public:
 
     Node *owner = nullptr;
     GndSfxServer *server;
-    GndSfxServer::Player *player;
+    RID player;
     LocalVector<Ref<Resource>> watched; // editor: what the preview follows
 
-    // The exported values both players share
-    Ref<SfxBank> bank;
-    int max_tracks = 4;
-    StringName bus = "Master";
+    // The preview's
     bool playback_enabled = false;
     StringName playback_effect, playback_automation;
     double playback_automation_value = 0.0;
@@ -33,30 +31,12 @@ public:
     // Node lifecycle
     void notification(int p_what);
 
-    // Setters of the shared exports
     void set_bank(const Ref<SfxBank> &p_bank);
-    void set_max_tracks(int p_value);
-    void set_bus(const StringName &p_value);
+    void sync_values(bool p_rebuild = false);
     void set_playback_enabled(bool p_value);
     void set_playback_effect(const StringName &p_value);
     void set_playback_automation(const StringName &p_value);
     void set_playback_automation_value(double p_value);
-
-    // Player API
-    void sync_values(bool p_rebuild = false);
-    void play(const StringName &p_event_name, const Variant &p_offset_or_parameters, const Dictionary &p_parameters);
-    void seek(const StringName &p_event_name, double p_offset);
-    void modulate(const StringName &p_event_name, const Dictionary &p_parameters);
-    void set_parameters(const Dictionary &p_parameters);
-    void set_parameter(const StringName &p_name, double p_value);
-    void set_parameter_values(const PackedFloat64Array &p_values);
-    double get_parameter(const StringName &p_name);
-    void stop(const Variant &p_event_name_or_immediate, bool p_immediate);
-    bool is_playing(const StringName &p_event_name);
-    Dictionary get_event_visualization_state(const StringName &p_event_name);
-    void play_automation(const StringName &p_event_name, const StringName &p_automation, double p_value, bool p_restart);
-    void stop_automation(const StringName &p_event_name, const StringName &p_automation, bool p_immediate);
-    void clear();
 
     // Signal of the resources (bound on the owner as _sfx_source_changed)
     void source_changed();
@@ -72,15 +52,6 @@ private:
     StringName preview_effect, preview_automation;
     double preview_value = 0.0;
 
-    // Around everything done to the runtime: the lock, the runtime brought to now, the mixer told
-    struct Access {
-        SfxLock lock;
-        SfxPlayerCore *core;
-        Access(SfxPlayerCore *p_core);
-        ~Access();
-    };
-
-    void prepare_bank();
     Ref<SfxEvent> find_event(const StringName &p_name) const;
     void sanitize_playback_selection();
     void notify_playback_property_list_changed();
@@ -92,11 +63,11 @@ private:
 #define SFX_PLAYER_FORWARDS                                                                                                   \
 public:                                                                                                                       \
     void set_bank(const Ref<SfxBank> &p_value) { core.set_bank(p_value); }                                                   \
-    Ref<SfxBank> get_bank() const { return core.bank; }                                                                      \
-    void set_max_tracks(int p_value) { core.set_max_tracks(p_value); }                                                       \
-    int get_max_tracks() const { return core.max_tracks; }                                                                   \
-    void set_bus(const StringName &p_value) { core.set_bus(p_value); }                                                       \
-    StringName get_bus() const { return core.bus; }                                                                          \
+    Ref<SfxBank> get_bank() const { return core.server->player_get_bank(core.player); }                                      \
+    void set_max_tracks(int p_value) { core.server->player_set_max_tracks(core.player, p_value); }                           \
+    int get_max_tracks() const { return core.server->player_get_max_tracks(core.player); }                                   \
+    void set_bus(const StringName &p_value) { core.server->player_set_bus(core.player, p_value); }                           \
+    StringName get_bus() const { return core.server->player_get_bus(core.player); }                                          \
     void set_playback_enabled(bool p_value) { core.set_playback_enabled(p_value); }                                          \
     bool get_playback_enabled() const { return core.playback_enabled; }                                                      \
     void set_playback_effect(const StringName &p_value) { core.set_playback_effect(p_value); }                               \
@@ -106,23 +77,23 @@ public:                                                                         
     void set_playback_automation_value(double p_value) { core.set_playback_automation_value(p_value); }                     \
     double get_playback_automation_value() const { return core.playback_automation_value; }                                 \
     void sync_values(bool p_rebuild) { core.sync_values(p_rebuild); }                                                        \
-    void seek(const StringName &p_event, double p_offset) { core.seek(p_event, p_offset); }                                  \
-    void modulate(const StringName &p_event, const Dictionary &p_parameters) { core.modulate(p_event, p_parameters); }       \
-    void set_parameters(const Dictionary &p_parameters) { core.set_parameters(p_parameters); }                               \
-    void set_parameter(const StringName &p_name, double p_value) { core.set_parameter(p_name, p_value); }                    \
-    void set_parameter_values(const PackedFloat64Array &p_values) { core.set_parameter_values(p_values); }                  \
-    double get_parameter(const StringName &p_name) { return core.get_parameter(p_name); }                                    \
-    void stop(const Variant &p_event, bool p_immediate) { core.stop(p_event, p_immediate); }                                 \
-    bool is_playing(const StringName &p_event) { return core.is_playing(p_event); }                                          \
-    Dictionary get_event_visualization_state(const StringName &p_event) { return core.get_event_visualization_state(p_event); } \
+    void seek(const StringName &p_event, double p_offset) { core.server->player_seek(core.player, p_event, p_offset); }                                  \
+    void modulate(const StringName &p_event, const Dictionary &p_parameters) { core.server->player_modulate(core.player, p_event, p_parameters); }       \
+    void set_parameters(const Dictionary &p_parameters) { core.server->player_set_parameters(core.player, p_parameters); }                               \
+    void set_parameter(const StringName &p_name, double p_value) { core.server->player_set_parameter(core.player, p_name, p_value); }                    \
+    void set_parameter_values(const PackedFloat64Array &p_values) { core.server->player_set_parameter_values(core.player, p_values); }                  \
+    double get_parameter(const StringName &p_name) { return core.server->player_get_parameter(core.player, p_name); }                                    \
+    void stop(const Variant &p_event, bool p_immediate) { core.server->player_stop(core.player, p_event, p_immediate); }                                 \
+    bool is_playing(const StringName &p_event) { return core.server->player_is_playing(core.player, p_event); }                                          \
+    Dictionary get_event_visualization_state(const StringName &p_event) { return core.server->player_get_event_visualization_state(core.player, p_event); } \
     void play_automation(const StringName &p_event, const StringName &p_automation, double p_value, bool p_restart) {        \
-        core.play_automation(p_event, p_automation, p_value, p_restart);                                                     \
+        core.server->player_play_automation(core.player, p_event, p_automation, p_value, p_restart);                                                     \
     }                                                                                                                         \
     void stop_automation(const StringName &p_event, const StringName &p_automation, bool p_immediate) {                      \
-        core.stop_automation(p_event, p_automation, p_immediate);                                                            \
+        core.server->player_stop_automation(core.player, p_event, p_automation, p_immediate);                                                            \
     }                                                                                                                         \
-    void set_cut(bool p_value) { core.server->set_player_cut(core.player, p_value); }                                                \
-    bool get_cut() const { return core.player->forced_cut; }                                                                         \
+    void set_cut(bool p_value) { core.server->player_set_cut(core.player, p_value); }                                                \
+    bool get_cut() const { return core.server->player_get_cut(core.player); }                                                                         \
     void _sfx_source_changed() { core.source_changed(); }                                                                    \
     void _validate_property(PropertyInfo &p_property) const { core.validate_property(p_property); }                          \
     void _get_property_list(List<PropertyInfo> *p_list) const { core.get_property_list(p_list); }                            \

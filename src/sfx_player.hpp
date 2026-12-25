@@ -28,29 +28,25 @@ class SfxPlayer3D : public Node3D {
     SFX_PLAYER_FORWARDS
 
 public:
-    int attenuation_model = 0;
-    double unit_size = 10.0;
-    int max_distance = 0;
-    double panning_strength = 1.0;
-
     void play(const StringName &p_event, const Variant &p_offset_or_parameters, const Dictionary &p_parameters);
     void hard_cut_check(Camera3D *p_camera = nullptr);
 
-    void update_attenuation();
-    void set_attenuation_model(int p_value);
-    int get_attenuation_model() const { return attenuation_model; }
-    void set_unit_size(double p_value);
-    double get_unit_size() const { return unit_size; }
-    void set_max_distance(int p_value);
-    int get_max_distance() const { return max_distance; }
-    void set_panning_strength(double p_value);
-    double get_panning_strength() const { return panning_strength; }
+    void set_attenuation_model(int p_value) { core.server->player_set_param(core.player, GndSfxServer::PLAYER_PARAM_ATTENUATION_MODEL, p_value); }
+    int get_attenuation_model() const { return int(core.server->player_get_param(core.player, GndSfxServer::PLAYER_PARAM_ATTENUATION_MODEL)); }
+    void set_unit_size(double p_value) { core.server->player_set_param(core.player, GndSfxServer::PLAYER_PARAM_UNIT_SIZE, p_value); }
+    double get_unit_size() const { return core.server->player_get_param(core.player, GndSfxServer::PLAYER_PARAM_UNIT_SIZE); }
+    void set_max_distance(int p_value) { core.server->player_set_param(core.player, GndSfxServer::PLAYER_PARAM_MAX_DISTANCE, p_value); }
+    int get_max_distance() const { return int(core.server->player_get_param(core.player, GndSfxServer::PLAYER_PARAM_MAX_DISTANCE)); }
+    void set_panning_strength(double p_value) { core.server->player_set_param(core.player, GndSfxServer::PLAYER_PARAM_PANNING_STRENGTH, p_value); }
+    double get_panning_strength() const { return core.server->player_get_param(core.player, GndSfxServer::PLAYER_PARAM_PANNING_STRENGTH); }
     // Silent beyond gnd_sfx/hard_cut_distance of the camera. Off for a player whose events carry
     // their own places (SfxSpatialConfig.position): its own place says nothing of its voices'
-    void set_hard_cut_enabled(bool p_value) { core.player->hard_cut = p_value; }
-    bool get_hard_cut_enabled() const { return core.player->hard_cut; }
-    void set_occlusion_radius(double p_value) { core.player->occlusion_radius = MAX(p_value, 0.0); }
-    double get_occlusion_radius() const { return core.player->occlusion_radius; }
+    void set_hard_cut_enabled(bool p_value) { core.server->player_set_param(core.player, GndSfxServer::PLAYER_PARAM_HARD_CUT_ENABLED, p_value); }
+    bool get_hard_cut_enabled() const { return core.server->player_get_param(core.player, GndSfxServer::PLAYER_PARAM_HARD_CUT_ENABLED) > 0.0; }
+    void set_occlusion_radius(double p_value) { core.server->player_set_param(core.player, GndSfxServer::PLAYER_PARAM_OCCLUSION_RADIUS, p_value); }
+    double get_occlusion_radius() const { return core.server->player_get_param(core.player, GndSfxServer::PLAYER_PARAM_OCCLUSION_RADIUS); }
+    void set_occlusion_enabled(bool p_value) { core.server->player_set_param(core.player, GndSfxServer::PLAYER_PARAM_OCCLUSION_ENABLED, p_value); }
+    bool get_occlusion_enabled() const { return core.server->player_get_param(core.player, GndSfxServer::PLAYER_PARAM_OCCLUSION_ENABLED) > 0.0; }
 
 protected:
     static void _bind_methods();

@@ -20,8 +20,9 @@ editor tools in GDScript. Every class below also has its reference in the editor
 | `SfxDerivedParameter` | A parameter computed from others (Expression + smoothing/derivative) |
 | `SfxParameterTrigger` | Starts/stops its event from a parameter (gate, cross, step, every) |
 | `SfxGeneratorPlayback` | Base of a synthesized clip (`AudioStreamGenerator`) |
-| `SfxOcclusionListener3D` | Where walls between it and the sounds are looked for from |
-| `GndSfxServer` | The Engine singleton that plays every player |
+| `SfxOccluder3D`, `SfxOccluderMaterial` | What muffles the sounds behind it, and how much passes |
+| `SfxOcclusionListener3D` | Where occluders between it and the sounds are looked for from |
+| `GndSfxServer` | The Engine singleton that holds and plays every player, usable without nodes |
 | `SfxMixer` | The mixer, exposed for tests and tools: renders a runtime offline |
 | `SfxPlaybackRuntime` | The engine of one player, exposed for tests and tools |
 | `SfxStreamLoopSupport` | Loop helpers for WAV / Ogg Vorbis / MP3 |
@@ -154,10 +155,23 @@ draws the first region.
 
 ## Occlusion
 
-With `gnd_sfx/occlusion` on, what is solid between a playing `SfxPlayer3D` and the current
-`SfxOcclusionListener3D` of its viewport (`make_current()`) muffles it: hidden as a whole it is about
-6 dB quieter, with less treble. Without such a node nothing is looked for: put one at the camera or in
-the hero's head. Loudness and direction still follow the `AudioListener3D` or the camera.
+With `gnd_sfx/occlusion` on, the occluders between a playing `SfxPlayer3D` and the current
+`SfxOcclusionListener3D` of its viewport (`make_current()`) muffle it. Without such a node nothing is
+looked for: put one at the camera or in the hero's head. Loudness and direction still follow the
+`AudioListener3D` or the camera.
+
+Occluders are gnd_sfx's own, the game's physics has no part in it: an `SfxOccluder3D` node, or an
+occluder made on the server ([below](#without-nodes)), which costs less when there are many.
+
+| Property of `SfxOccluder3D` | |
+|---|---|
+| `enabled` | off: as if it were not there, ready to be switched on again |
+| `shape` | a `BoxShape3D`, sphere, capsule, cylinder, convex (up to 64 points) or concave polygon; it may be shared and may change |
+| `material` | an `SfxOccluderMaterial`: `transmission_low` and `transmission_high`, how much of the sound below and above about 800 Hz passes (0..1); none: `gnd_sfx/occlusion_transmission_low` and `_high` |
+
+Occluders one behind another add up, so make one wall one occluder. A shape that holds the sound or
+the listener itself does not count; a concave polygon has no inside, every crossing of it counts.
+`SfxPlayer3D.occlusion_enabled` switches it off for one player.
 
 How closely it is looked for is set on the `SfxOcclusionListener3D`, for all sounds:
 
@@ -174,9 +188,34 @@ The effect grows with the share of the points that is hidden, so a door that shu
 as it goes. Their shape is `SfxPlayer3D.occlusion_radius` big (1 m): something narrower than that hides
 less of the sound the farther the listener is from it. In a level whose walls are thin across the
 plane it is played in, lay the disc in that plane (`disc_normal` across it), and no ray passes beside them.
-Bodies on the layers of `gnd_sfx/occlusion_mask` count; a shape that holds the sound
-or the listener itself does not. Each sound is looked at about every 100 ms, with one query when
-nothing is near its way and with rays only when something is. Off by default, never in the editor.
+Each sound is looked at about every 100 ms by the server's own thread. Off by default, never in the
+editor.
+
+## Without nodes
+
+`GndSfxServer` holds the players, the occluders and the occlusion listeners; `SfxPlayer`, `SfxPlayer3D`,
+`SfxOccluder3D` and `SfxOcclusionListener3D` are proxies that make one each and call the methods below.
+A game may call them itself, as with the engine's servers: `*_create()` gives a `RID`, and whoever made
+it frees it. Banks, events and shapes are resources either way.
+
+```gdscript
+var horn := GndSfxServer.player_create()
+GndSfxServer.player_set_bank(horn, bank)
+GndSfxServer.player_set_viewport(horn, get_viewport())   # these two make it 3D;
+GndSfxServer.player_set_transform(horn, global_transform) # without them it is heard straight through
+GndSfxServer.player_play(horn, &"horn")
+GndSfxServer.player_free(horn)
+
+var wall := GndSfxServer.occluder_create()
+GndSfxServer.occluder_set_shape(wall, box)                # the server keeps the shape
+GndSfxServer.occluder_set_transform(wall, global_transform)
+GndSfxServer.occluder_set_world(wall, get_world_3d())
+GndSfxServer.occluder_set_enabled(wall, false)
+GndSfxServer.occluder_free(wall)
+```
+
+`player_set_finished_callback()` stands in for the signal `finished`; the rest is named after the
+node's own methods and properties.
 
 ## Mixing and threading
 
@@ -184,8 +223,8 @@ nothing is near its way and with rays only when something is. Off by default, ne
 `SfxPlayer3D` are proxies of what it holds. Voices are not nodes either, the mixer is the addon's own.
 
 ```
-game thread      play(), stop(), set_parameter(); once a frame: places, listeners, occlusion, `finished`
-control thread   runs the events ahead of the audio clock and says "at sample N do X"
+game thread      play(), stop(), set_parameter(); once a frame: places, listeners, `finished`
+control thread   runs the events ahead of the audio clock and says "at sample N do X"; occlusion
 audio thread     mixes the voices, to the sample; never waits, never allocates
 ```
 
@@ -211,8 +250,8 @@ audio thread     mixes the voices, to the sample; never waits, never allocates
 | `gnd_sfx/decode_max_seconds` | 10 | recordings up to this long are kept decoded |
 | `gnd_sfx/max_real_voices` | 128 | voices mixed at once |
 | `gnd_sfx/doppler` | off | pitch follows the speed towards the listener |
-| `gnd_sfx/occlusion` | off | solid bodies muffle what is behind them |
-| `gnd_sfx/occlusion_mask` | 1 | the 3D physics layers that do |
+| `gnd_sfx/occlusion` | off | occluders muffle what is behind them |
+| `gnd_sfx/occlusion_transmission_low`, `_high` | 0.5, 0.1 | what passes an occluder without a material |
 | `gnd_sfx/hard_cut_distance` | 1000 | `SfxPlayer3D` falls silent beyond this distance of the camera |
 | `gnd_sfx/hard_cut_check_interval` | 5 | seconds between distance checks (of the playing players) |
 | `gnd_sfx/hard_cut_check_distance` | 100 | a camera switched or moved this far since the last check is checked at once |

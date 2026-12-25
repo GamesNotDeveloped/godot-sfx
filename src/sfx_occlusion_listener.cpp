@@ -1,79 +1,29 @@
 #include "sfx_occlusion_listener.hpp"
 
-#include "gnd_sfx_server.hpp"
-
 #include <godot_cpp/classes/viewport.hpp>
 
 using namespace godot;
 
-void SfxOcclusionListener3D::make_current() {
-    current = true;
-    if (is_inside_tree()) {
-        GndSfxServer::get_singleton()->set_occlusion_listener(get_viewport(), this, get_global_position(), rays);
-    }
+SfxOcclusionListener3D::SfxOcclusionListener3D() :
+        server(GndSfxServer::get_singleton()), listener(server->occlusion_listener_create()) {
 }
 
-void SfxOcclusionListener3D::clear_current() {
-    current = false;
-    if (is_inside_tree()) {
-        GndSfxServer::get_singleton()->clear_occlusion_listener(get_viewport(), this);
-    }
-}
-
-bool SfxOcclusionListener3D::is_current() const {
-    return is_inside_tree() ? GndSfxServer::get_singleton()->is_occlusion_listener(get_viewport(), this) : current;
-}
-
-void SfxOcclusionListener3D::update() {
-    if (is_inside_tree() && is_current()) {
-        make_current();
-    }
-}
-
-void SfxOcclusionListener3D::set_mode(Mode p_value) {
-    rays.volumetric = p_value == VOLUMETRIC;
-    update();
-}
-
-void SfxOcclusionListener3D::set_ray_count(int p_value) {
-    rays.count = MAX(p_value, 1);
-    update();
-}
-
-void SfxOcclusionListener3D::set_shape(Shape p_value) {
-    rays.sphere = p_value == SPHERE;
-    update();
-}
-
-void SfxOcclusionListener3D::set_disc_normal(const Vector3 &p_value) {
-    rays.disc_normal = p_value;
-    update();
-}
-
-void SfxOcclusionListener3D::set_arc(double p_value) {
-    rays.arc = CLAMP(p_value, 0.0, 360.0);
-    update();
-}
-
-void SfxOcclusionListener3D::set_arc_direction(const Vector3 &p_value) {
-    rays.arc_direction = p_value;
-    update();
+SfxOcclusionListener3D::~SfxOcclusionListener3D() {
+    server->occlusion_listener_free(listener);
 }
 
 void SfxOcclusionListener3D::_notification(int p_what) {
     switch (p_what) {
-        case NOTIFICATION_ENTER_TREE:
+        case NOTIFICATION_ENTER_WORLD:
             set_notify_transform(true);
-            if (current) {
-                make_current();
-            }
+            server->occlusion_listener_set_position(listener, get_global_position());
+            server->occlusion_listener_set_viewport(listener, get_viewport());
             break;
         case NOTIFICATION_TRANSFORM_CHANGED:
-            update();
+            server->occlusion_listener_set_position(listener, get_global_position());
             break;
-        case NOTIFICATION_EXIT_TREE:
-            current = is_current();
-            GndSfxServer::get_singleton()->clear_occlusion_listener(get_viewport(), this);
+        case NOTIFICATION_EXIT_WORLD:
+            server->occlusion_listener_set_viewport(listener, nullptr);
             break;
     }
 }
