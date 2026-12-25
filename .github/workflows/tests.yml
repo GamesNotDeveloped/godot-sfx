@@ -21,6 +21,12 @@ env:
   # godot-<build>-double (`make godot-build` in libreloaded, its GODOT_VERSION and patches)
   GODOT_BUILD: 4.8-989652bb
 
+  # every build goes through ccache (the Linux SDK image's own through the Makefile)
+  CCACHE_DIR: /home/runner/.cache/ccache
+  CCACHE_MAXSIZE: 1G
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+
 jobs:
   tests:
     runs-on: ubuntu-24.04
@@ -29,6 +35,18 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      # godot-cpp compiled once per flavour: ccache keeps its objects between runs (the Linux
+      # SDK image mounts the same ~/.cache/ccache, see the Makefile)
+      - name: Install ccache
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ccache
+
+      - name: Cache the compiled objects
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-tests-${{ github.sha }}
+          restore-keys: ccache-tests-
 
       - name: Setup Godot
         uses: chickensoft-games/setup-godot@v2
@@ -65,6 +83,18 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      # godot-cpp compiled once per flavour: ccache keeps its objects between runs (the Linux
+      # SDK image mounts the same ~/.cache/ccache, see the Makefile)
+      - name: Install ccache
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ccache
+
+      - name: Cache the compiled objects
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ matrix.platform }}-${{ matrix.precision }}-${{ matrix.target }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.platform }}-${{ matrix.precision }}-${{ matrix.target }}-
 
       # the double precision API comes from a double precision Godot: libreloaded's release of it
       - name: Fetch the double precision Godot
