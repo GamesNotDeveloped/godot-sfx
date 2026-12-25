@@ -150,6 +150,27 @@ func test_gate_starts_and_stops_with_hysteresis() -> void:
     assert_false(runtime.is_playing(&"squeal"), "Below the stop threshold")
 
 
+func test_gate_opened_again_during_the_release_plays_on() -> void:
+    _declare([&"motion"])
+    _triggered(&"roll", &"motion", SfxParameterTrigger.GATE, true).on_threshold = 0.02
+    var event := bank.events[0]
+    var track := SfxTrack.new()
+    track.track_name = &"roll"
+    track.adsr_enabled = true
+    track.release = 0.15
+    event.clips[0].track = track
+    event.tracks = [track]
+    event.triggers[0].off_threshold = 0.02
+    runtime.set_bank(bank)
+    _feed(&"motion", 0.286)
+    _feed(&"motion", 0.0, 0.1)
+    assert_true(runtime.is_playing(&"roll"), "It still releases")
+    _feed(&"motion", 0.286, 0.016)
+    for _step in range(20):
+        runtime.update(0.05)
+    assert_eq(_plays(&"roll"), 1, "The released one is gone, the new one holds")
+
+
 func test_cross_fires_in_its_direction() -> void:
     _declare([&"p"])
     var up := _triggered(&"up", &"p", SfxParameterTrigger.CROSS)

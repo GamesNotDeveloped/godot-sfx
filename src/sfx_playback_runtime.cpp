@@ -389,7 +389,9 @@ void SfxPlaybackRuntime::fire_triggers() {
             case SfxParameterTrigger::GATE:
                 if (!trigger.open && value >= resource.on_threshold) {
                     trigger.open = true;
-                    up = !is_playing(trigger.event->event_name);
+                    // one still fading out from the gate's closing does not hold it: it ends, and the gate stays open
+                    const Instance *playing = latest_instance(trigger.event->event_name, true);
+                    up = !playing || playing->status == STATUS_RELEASING;
                     offset = trigger.resume ? resource.resume_offset : 0.0;
                 } else if (trigger.open && value < resource.off_threshold) {
                     trigger.open = false;
