@@ -314,9 +314,8 @@ is dumped from `godot-double` into `extension_api.double.json` (not versioned).
 - `SfxGeneratorPlayback` subclasses rename `create_state` / `update` / `cleanup` to `_create_state` /
   `_update` / `_cleanup`.
 - The old `GndSfxServer` autoload of the GDScript version goes (the plugin removes it).
-- A new `SfxEvent` has its "Master" track, also one made in code; with `master_track` set to null a
-  clip without a track plays at unity. Godot may warn of an "Instantiated SfxTrack used as default
-  value" because of it: harmless.
+- An `SfxEvent` made in code has no `master_track` (the editor's timeline makes one): a clip without
+  a track then plays at unity.
 - Resource arrays (`clips`, `events`, …) must be assigned, not changed in place.
 
 ## Moving to 0.5.0
@@ -332,6 +331,8 @@ Banks and scenes keep their format. What breaks:
   and the reverb of an `Area3D` do not reach it.
 - After `stop()` an event waits for its `TRIGGER_SUSTAIN` clips still to come. They used to be lost
   when nothing else was playing, so an old bank may turn out to have a tail nobody heard.
+- `SfxEvent.new()` makes no `master_track` any more: set one (`event.master_track = SfxTrack.new()`)
+  before you change its `volume_db`, mute, … Saved banks keep theirs.
 - In GDScript call the singleton as `GndSfxServer.get_stats()`; a variable typed `GndSfxServer` fails
   at run time (the class and the singleton share the name).
 

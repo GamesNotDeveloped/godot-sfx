@@ -275,8 +275,6 @@ class SfxEvent : public Resource {
     SFX_VALUE(double, pitch_variation, 1.0)
 
 public:
-    // Every event mixes through its "Master" track, as the GDScript class made it (#4)
-    SfxEvent();
     // Every clip of its timeline and its automations
     template <class F> void each_clip(F p_visit) const {
         for (const Ref<SfxClip> &clip : clips.items) {
