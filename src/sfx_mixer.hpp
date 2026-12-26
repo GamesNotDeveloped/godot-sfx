@@ -81,6 +81,15 @@ private:
         Ref<AudioStreamGeneratorPlayback> generator;
         int generator_capacity = 0;
         SfxRing ring;
+        // a region that loops, in the mixer's frames: a lap (0: none), what is left of this one, and
+        // what its end is mixed into
+        int64_t lap = 0, left = 0;
+        double loop_begin = 0.0;
+        std::vector<SfxStereo> head;
+
+        void seek(double p_position);
+        int mix(SfxStereo *r_frames, int p_frames);
+        int mix_laps(SfxStereo *r_frames, int p_frames);
     };
     struct Held { // what a voice id of the voice mixer holds on to until it comes back
         std::shared_ptr<SfxSource> source;

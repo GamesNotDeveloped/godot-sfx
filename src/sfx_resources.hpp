@@ -103,6 +103,8 @@ struct SfxTake {
     double start = 0.0, length = 0.0; // length 0: to the stream's end
     double anchor = 0.0, gain = 1.0, pitch = 1.0;
     double rate = 1.0; // of the way to the anchor: `pitch` and the clip's pitch_curve
+    bool loop = false; // it laps until stopped, the end of a lap mixed over `crossfade` into the next
+    double crossfade = 0.0;
 };
 
 class SfxClip : public Resource {
@@ -151,9 +153,13 @@ class SfxRegion : public Resource {
     SFX_VALUE(double, anchor, 0.0)
     SFX_VALUE(double, gain_db, 0.0)
     SFX_VALUE(double, weight, 1.0) // how often against the others; 0: never
+    SFX_VALUE(bool, loop, false) // whatever the stream's own loop is
+    SFX_VALUE(double, loop_crossfade, 0.0)
 
 public:
-    SfxTake take() const { return SfxTake{ MAX(start, 0.0), MAX(length, 0.0), MAX(anchor, 0.0), Math::db_to_linear(gain_db) }; }
+    SfxTake take() const {
+        return SfxTake{ MAX(start, 0.0), MAX(length, 0.0), MAX(anchor, 0.0), Math::db_to_linear(gain_db), 1.0, 1.0, loop, MAX(loop_crossfade, 0.0) };
+    }
 
 protected:
     static void _bind_methods();

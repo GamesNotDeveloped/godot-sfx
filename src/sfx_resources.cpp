@@ -125,6 +125,8 @@ void SfxRegion::_bind_methods() {
     SFX_BIND_FLOAT(SfxRegion, anchor, "0,600,0.001,or_greater,suffix:s");
     SFX_BIND_FLOAT(SfxRegion, gain_db, "-80,24,0.01,suffix:dB");
     SFX_BIND_FLOAT(SfxRegion, weight, "0,10,0.01,or_greater");
+    SFX_BIND(SfxRegion, loop, Variant::BOOL, "loop");
+    SFX_BIND_FLOAT(SfxRegion, loop_crossfade, "0,10,0.001,or_greater,suffix:s");
 }
 
 void SfxRandomClip::_bind_methods() {

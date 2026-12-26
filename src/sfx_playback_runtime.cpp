@@ -92,7 +92,17 @@ void SfxPlaybackRuntime::Slot::swap_stream(const Ref<AudioStream> &p_stream) {
     Vector2 region = SfxStreamLoopSupport::get_loop_region(p_stream);
     loop_begin = looping ? region.x : 0.0;
     loop_end = looping ? region.y : stream_length(p_stream);
+    region_loop = false;
+    loop_crossfade = 0.0;
     dirty |= DIRTY_STREAM;
+}
+
+// Every lap ends mixed into the head of the region, so the next one begins past it
+void SfxPlaybackRuntime::Slot::loop_region(double p_begin, double p_end, double p_crossfade) {
+    looping = region_loop = true;
+    loop_crossfade = MIN(p_crossfade, (p_end - p_begin) * 0.5);
+    loop_begin = p_begin + loop_crossfade;
+    loop_end = p_end;
 }
 
 void SfxPlaybackRuntime::Slot::replay(double p_position, double p_now) {
@@ -101,6 +111,7 @@ void SfxPlaybackRuntime::Slot::replay(double p_position, double p_now) {
     play_serial++;
     playing = true;
     anchor_position = p_position;
+    anchor_travel = 0.0;
     anchor_clock = p_now;
     dirty |= DIRTY_TRANSPORT;
 }
@@ -140,7 +151,7 @@ void SfxPlaybackRuntime::Slot::apply_doppler(double p_doppler, double p_now) {
 void SfxPlaybackRuntime::Slot::release_loop(double p_end, double p_now) {
     anchor(p_now);
     dirty |= looping ? DIRTY_LOOP : 0;
-    looping = false;
+    looping = region_loop = false;
     loop_end = p_end;
 }
 
@@ -640,7 +651,7 @@ void SfxPlaybackRuntime::refresh_event_clips(Instance *p_instance, double p_prev
         }
         // an instance started (or sought) at a position does not play a clip whose span on the
         // timeline is already over - FMOD's setTimelinePosition
-        if (!p_sustain && p_previous < 0.0 && take.length > 0.0 && p_current >= begin + take.length / take.rate) {
+        if (!p_sustain && p_previous < 0.0 && !take.loop && take.length > 0.0 && p_current >= begin + take.length / take.rate) {
             triggered.push_back(clip);
             continue;
         }
@@ -743,7 +754,7 @@ int SfxPlaybackRuntime::acquire_slot() {
         auto older = [&](Voice *p_other) { return !p_other || voice->creation_order < p_other->creation_order; };
         oldest = older(oldest) ? voice.get() : oldest;
         releasing = voice->instance->status == STATUS_RELEASING && older(releasing) ? voice.get() : releasing;
-        one_shot = !SfxStreamLoopSupport::is_looping(voice->stream) && older(one_shot) ? voice.get() : one_shot;
+        one_shot = !voice->loops() && older(one_shot) ? voice.get() : one_shot;
     }
     Voice *victim = releasing ? releasing : one_shot ? one_shot : oldest;
     if (!victim) {
@@ -764,7 +775,7 @@ double SfxPlaybackRuntime::voice_start_position(const Instance *p_instance, cons
     double start = p_take.start;
     double length = stream_length(p_stream);
     if (p_automation.is_valid() && p_automation->phase_locked && p_automation->phase_period > 0.0) {
-        double available = MAX(length - start, 0.0);
+        double available = p_take.loop ? NEVER : MAX(length - start, 0.0);
         if (available > 0.0) {
             double phase = Math::fposmod(p_instance->playback_time + p_clip->phase_offset, p_automation->phase_period);
             start += phase > available ? Math::fposmod(phase, available) : phase;
@@ -783,7 +794,7 @@ double SfxPlaybackRuntime::voice_start_position(const Instance *p_instance, cons
             start += MAX(whole - start, 0.0) * fraction;
         }
     }
-    return length > 0.0 ? CLAMP(start, 0.0, length) : start;
+    return length > 0.0 && !p_take.loop ? CLAMP(start, 0.0, length) : start;
 }
 
 // A timeline voice fades out towards its end: a loop has none (only its stop fades it), unless its
@@ -797,6 +808,24 @@ double SfxPlaybackRuntime::end_position(const Voice &p_voice, const Slot &p_slot
             : p_slot.looping                                                               ? 0.0
                                                                                            : p_slot.loop_end;
     return end > 0.0 ? end : NEVER;
+}
+
+void SfxPlaybackRuntime::play_take(Voice *p_voice, const SfxTake &p_take) {
+    double start = voice_start_position(p_voice->instance, p_voice->clip, p_voice->automation, p_voice->stream, p_take);
+    double end = voice_end_position(p_take, p_voice->stream);
+    Slot &slot = slots[p_voice->slot];
+    slot.swap_stream(p_voice->stream);
+    p_voice->take = p_take;
+    p_voice->take.loop = p_take.loop && end > p_take.start; // a stream of unknown length has no end to turn at
+    if (p_voice->take.loop) {
+        slot.loop_region(p_take.start, end, p_take.crossfade);
+    } else {
+        start = end > 0.0 ? MIN(start, end) : start;
+    }
+    p_voice->stream_start = start;
+    p_voice->stream_end = end;
+    p_voice->truncated = !p_voice->take.loop && end > 0.0 && end < stream_length(p_voice->stream) - CMP_EPSILON;
+    slot.replay(start, clock);
 }
 
 bool SfxPlaybackRuntime::start_voice(Instance *p_instance, const Ref<SfxClip> &p_clip, const Ref<SfxAutomation> &p_automation) {
@@ -819,9 +848,6 @@ bool SfxPlaybackRuntime::start_voice(Instance *p_instance, const Ref<SfxClip> &p
     ERR_FAIL_COND_V_MSG(generator && p_clip->generator_playback.is_null(), false, "An AudioStreamGenerator clip requires generator_playback");
     Ref<AudioStream> stream = p_clip->stream;
     SfxTake take = p_automation.is_valid() ? p_clip->take() : p_instance->take_of(p_clip);
-    double start = voice_start_position(p_instance, p_clip, p_automation, stream, take);
-    double end = voice_end_position(take, stream);
-    start = end > 0.0 ? MIN(start, end) : start;
 
     Slot &slot = slots[slot_index];
     slot.apply_pitch(1.0, clock);
@@ -829,17 +855,12 @@ bool SfxPlaybackRuntime::start_voice(Instance *p_instance, const Ref<SfxClip> &p
     Voice *voice = voices.back().get();
     voice->slot = slot_index;
     voice->slot_token = ++slot.token;
-    slot.swap_stream(stream);
-    slot.replay(start, clock);
     voice->instance = p_instance;
     voice->clip = p_clip;
-    voice->take = take;
     voice->stream = stream;
-    voice->stream_start = start;
-    voice->stream_end = end;
-    voice->truncated = end > 0.0 && end < stream_length(stream) - CMP_EPSILON;
     voice->automation = p_automation;
     voice->automation_name = automation_name;
+    play_take(voice, take);
     voice->creation_order = voice_counter++;
     voice->generator = generator ? Ref<SfxGeneratorPlayback>(p_clip->generator_playback) : Ref<SfxGeneratorPlayback>();
     Ref<SfxTrack> track = mixer_track(voice);
@@ -917,7 +938,7 @@ void SfxPlaybackRuntime::apply_voice_state(Voice *p_voice) {
         pitch = sample_automation_curve(clip.pitch_curve, value, clip.offset) * sample_automation_curve(p_voice->automation->pitch_curve, value, 0.0);
     } else {
         double position = slot.playing ? slot.position(clock) : 0.0;
-        double local = MAX(position - p_voice->stream_start, 0.0);
+        double local = slot.playing ? MAX(p_voice->local(slot, clock), 0.0) : 0.0;
         double end = p_voice->stream_end > 0.0 ? p_voice->stream_end : stream_length(p_voice->stream);
         clip_gain = sample_time_curve(clip.fade_in_curve, local, false);
         if (p_voice->stopping) {
@@ -1012,19 +1033,10 @@ void SfxPlaybackRuntime::finish_automation_voice_on_end(Voice *p_voice) {
 }
 
 void SfxPlaybackRuntime::restart_automation_voice(Voice *p_voice) {
-    Slot &slot = slots[p_voice->slot];
-    if (p_voice->finish_on_end) {
-        slot.swap_stream(p_voice->stream);
-    }
-    p_voice->take = p_voice->clip->take();
-    double end = voice_end_position(p_voice->take, p_voice->stream);
-    double start = voice_start_position(p_voice->instance, p_voice->clip, p_voice->automation, p_voice->stream, p_voice->take);
-    p_voice->stream_start = end > 0.0 ? MIN(start, end) : start;
-    p_voice->stream_end = end;
+    play_take(p_voice, p_voice->clip->take());
     p_voice->stopping = p_voice->finish_on_end = false;
     p_voice->stop_elapsed = p_voice->stop_fade = 0.0;
     p_voice->automation_current_gain = p_voice->automation_release_gain = 1.0;
-    slot.replay(p_voice->stream_start, clock);
     Ref<SfxTrack> track = mixer_track(p_voice);
     p_voice->track_adsr.enter(track.is_valid() && track->adsr_enabled, track.is_valid() ? track->attack : 0.0, track.is_valid() ? track->decay : 0.0);
     apply_voice_state(p_voice);
@@ -1167,7 +1179,7 @@ bool SfxPlaybackRuntime::is_moving() const {
         }
         const Slot &slot = slots[voice->slot];
         const SfxClip &clip = **voice->clip;
-        double position = slot.position(clock), local = position - voice->stream_start;
+        double position = slot.position(clock), local = voice->local(slot, clock);
         double fade_out = curve_duration(clip.fade_out_curve), end = end_position(*voice, slot);
         if (local < curve_duration(clip.fade_in_curve) || local < curve_duration(clip.pitch_curve) ||
                 (fade_out > 0.0 && fades_to_end(*voice, slot) && position >= end - fade_out)) {
@@ -1207,8 +1219,9 @@ double SfxPlaybackRuntime::get_next_boundary() const {
             continue;
         }
         const SfxClip &clip = **voice->clip;
-        reach(voice->stream_start + curve_duration(clip.fade_in_curve));
-        reach(voice->stream_start + curve_duration(clip.pitch_curve));
+        double local = voice->local(slot, clock);
+        reach(position + curve_duration(clip.fade_in_curve) - local);
+        reach(position + curve_duration(clip.pitch_curve) - local);
         double fade_out = curve_duration(clip.fade_out_curve);
         if (fade_out > 0.0 && fades_to_end(*voice, slot)) {
             reach(end - fade_out);
@@ -1411,7 +1424,7 @@ Dictionary SfxPlaybackRuntime::visual_clip_state(const Ref<SfxClip> &p_clip, con
         return state;
     }
     double span = state["visible_span"];
-    bool looping = SfxStreamLoopSupport::is_looping(p_voice->stream);
+    bool looping = p_voice->loops();
     double position = p_instance && p_clip->trigger_mode == SfxClip::TRIGGER_TIMELINE && !p_clip->is_random()
             ? MAX(p_instance->playback_time - MAX(p_clip->offset, 0.0), 0.0)
             : MAX(slots[p_voice->slot].position(clock) - take.start, 0.0);

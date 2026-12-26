@@ -66,6 +66,7 @@ struct SfxCommand {
     double position = 0.0; // START: source frames
     bool loop = false;
     int64_t loop_begin = 0, loop_end = 0;
+    int64_t loop_crossfade = 0; // the frames before loop_begin mixed into those before loop_end
     const SfxPcm *pcm = nullptr;
     SfxRing *ring = nullptr;
     SfxPan pan;
@@ -154,7 +155,7 @@ private:
         const SfxPcm *pcm = nullptr;
         SfxRing *ring = nullptr;
         int bus = 0;
-        int64_t loop_begin = 0, loop_end = 0;
+        int64_t loop_begin = 0, loop_end = 0, loop_crossfade = 0;
         double position = 0.0, rate = 1.0;
         Ramp gain, left, right, low, high;
         bool spatial = false;

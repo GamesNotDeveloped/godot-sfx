@@ -18,6 +18,12 @@
 		<member name="length" type="float" setter="set_length" getter="get_length" default="0.0">
 			Its length in the stream; 0 is to the stream's end.
 		</member>
+		<member name="loop" type="bool" setter="set_loop" getter="get_loop" default="false">
+			It plays over and over, whatever the stream's own loop is, until it is stopped or its automation leaves the clip. With [member SfxClip.cut] off it then plays to the end of its lap.
+		</member>
+		<member name="loop_crossfade" type="float" setter="set_loop_crossfade" getter="get_loop_crossfade" default="0.0">
+			With [member loop], how much of the end of a lap is mixed (at equal power) into the beginning of the next, in seconds; a lap is that much shorter than [member length]. At most half of it.
+		</member>
 		<member name="start" type="float" setter="set_start" getter="get_start" default="0.0">
 			Where it starts in the stream.
 		</member>

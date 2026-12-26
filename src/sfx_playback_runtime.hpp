@@ -67,14 +67,20 @@ public:
         double anchor_position = 0.0, anchor_clock = 0.0;
         bool looping = false;
         double loop_begin = 0.0, loop_end = 0.0;
+        bool region_loop = false; // the loop is a region's, not the stream's own
+        double loop_crossfade = 0.0;
+        double anchor_travel = 0.0; // since replay(), the laps not taken off
 
         double position(double p_now) const;
+        double travel(double p_now) const { return anchor_travel + MAX(p_now - anchor_clock, 0.0) * rate(); }
         double rate() const { return MAX(pitch_scale * doppler, 0.01); }
         void anchor(double p_now) {
             anchor_position = position(p_now);
+            anchor_travel = travel(p_now);
             anchor_clock = p_now;
         }
         void swap_stream(const Ref<AudioStream> &p_stream);
+        void loop_region(double p_begin, double p_end, double p_crossfade);
         void replay(double p_position, double p_now);
         void stop_playback();
         void apply_gain(double p_volume_db);
@@ -129,6 +135,9 @@ private:
         uint64_t creation_order = 0;
         Adsr track_adsr;
         double automation_current_gain = 1.0, automation_release_gain = 1.0;
+        bool loops() const { return take.loop || SfxStreamLoopSupport::is_looping(stream); }
+        // How far into its fade-in and its pitch curve it is
+        double local(const Slot &p_slot, double p_now) const { return take.loop ? p_slot.travel(p_now) : p_slot.position(p_now) - stream_start; }
     };
 
     static bool fades_to_end(const Voice &p_voice, const Slot &p_slot);
@@ -197,6 +206,7 @@ private:
     bool start_voice(Instance *p_instance, const Ref<SfxClip> &p_clip, const Ref<SfxAutomation> &p_automation = Ref<SfxAutomation>());
     double voice_start_position(const Instance *p_instance, const Ref<SfxClip> &p_clip, const Ref<SfxAutomation> &p_automation,
             const Ref<AudioStream> &p_stream, const SfxTake &p_take) const;
+    void play_take(Voice *p_voice, const SfxTake &p_take);
     void update_voice(int p_index, double p_delta);
     void apply_voice_state(Voice *p_voice);
     double automation_raw_gain(const Voice *p_voice) const;

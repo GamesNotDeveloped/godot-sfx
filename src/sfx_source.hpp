@@ -6,15 +6,25 @@
 
 #include <godot_cpp/classes/audio_stream.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <vector>
 
 namespace godot {
 
+// The engine's resampler (AudioStreamPlaybackResampled) comes out this many frames late
+static constexpr int SFX_RESAMPLER_DELAY = 2;
+
 struct SfxStereo {
     float left = 0.0f, right = 0.0f;
 };
+
+// Of equal power: what is mixed is not in phase. p_way: 0 all p_from, 1 all p_to
+inline SfxStereo sfx_crossfade(const SfxStereo &p_from, const SfxStereo &p_to, float p_way) {
+    float from = std::sqrt(1.0f - p_way), to = std::sqrt(p_way);
+    return SfxStereo{ p_from.left * from + p_to.left * to, p_from.right * from + p_to.right * to };
+}
 
 struct SfxPcm {
     std::vector<int16_t> samples; // interleaved when stereo

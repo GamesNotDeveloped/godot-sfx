@@ -437,3 +437,134 @@ func test_anchor_counts_the_pitch_curve() -> void:
         mixer.prepare_event(event)
         runtime.play(event, 1.0)
         assert_almost_eq(_jump(mixer.render(44032)), int(0.5 * RATE), 3 if slope == 0.0 else 100, "Pitch %s" % [pitches])
+
+
+# --- Regions that loop --------------------------------------------------------------------------
+
+const REGION_START := 0.15
+const REGION_LENGTH := 0.6
+const CROSSFADE := 0.05
+
+
+func _noise(frame: float) -> float:
+    return 0.3 * sin(frame * 0.031) + 0.2 * sin(frame * 0.0473 + 1.0) + frame / 400000.0
+
+
+func _looping_clip(stream: AudioStream, crossfade := CROSSFADE, start := REGION_START) -> SfxRandomClip:
+    var region := SfxRegion.new()
+    region.start = start
+    region.length = REGION_LENGTH
+    region.loop = true
+    region.loop_crossfade = crossfade
+    var clip := SfxRandomClip.new()
+    clip.stream = stream
+    clip.regions = [region] as Array[SfxRegion]
+    return clip
+
+
+## The sample `travel` frames of the recording after the region began
+func _lapped(travel: float, crossfade: float) -> float:
+    var begin := REGION_START * RATE
+    var fade := crossfade * RATE
+    var lap := REGION_LENGTH * RATE - fade
+    var at := travel if travel < lap + fade else fade + fmod(travel - fade, lap)
+    var way := (at - lap) / fade if fade and at > lap else 0.0
+    return _noise(begin + at) * sqrt(1.0 - way) + (_noise(begin + at - lap) * sqrt(way) if way else 0.0)
+
+
+func _worst_lapped(frames: PackedVector2Array, crossfade: float, rate := 1.0, from := 100) -> float:
+    var worst := 0.0
+    for frame in range(from, frames.size()):
+        worst = maxf(worst, absf(frames[frame].x - _lapped(frame * rate, crossfade)))
+    return worst
+
+
+func test_region_loops_whatever_the_loop_of_its_stream() -> void:
+    for looped: bool in [false, true]:
+        for crossfade: float in [0.0, CROSSFADE]:
+            before_each()
+            _play([_looping_clip(_wav(2 * RATE, _noise, looped), crossfade)])
+            assert_lt(_worst_lapped(mixer.render(3 * RATE), crossfade), 0.001, "Lap after lap, crossfade %s" % crossfade)
+            assert_true(runtime.is_playing(&"event"))
+
+
+func test_region_loop_at_another_pitch() -> void:
+    var clip := _looping_clip(_wav(2 * RATE, _noise))
+    clip.pitch_curve = SfxTestFixtures.make_linear_curve(0.0, 1.0, 0.8, 0.8)
+    _play([clip])
+    assert_lt(_worst_lapped(mixer.render(4 * RATE), CROSSFADE, 0.8), 0.001, "The seam keeps its place in the recording")
+
+
+func test_region_loop_of_a_long_stream() -> void:
+    mixer.set_decode_max_seconds(0.1)
+    _play([_looping_clip(_wav(2 * RATE, _noise))])
+    var frames := mixer.render(3 * RATE)
+    assert_eq(mixer.get_stats().decoded_bytes, 0)
+    assert_eq(mixer.get_stats().underruns, 0)
+    if is_equal_approx(AudioServer.get_mix_rate(), RATE):
+        assert_lt(_worst_lapped(frames, CROSSFADE), 0.002, "The same laps, decoded while it plays")
+
+
+func test_region_loop_fades_in_once() -> void:
+    var clip := _looping_clip(_wav(2 * RATE, func(_frame: int) -> float: return 0.5), 0.0)
+    clip.fade_in_curve = SfxTestFixtures.make_linear_curve(0.0, 0.2, 0.0, 1.0)
+    _play([clip])
+    var frames := mixer.render(2 * RATE)
+    assert_lt(frames[RATE / 20].x, 0.2, "It fades in")
+    var lowest := 1.0
+    for frame in range(RATE / 4, frames.size(), 100):
+        lowest = minf(lowest, frames[frame].x)
+    assert_almost_eq(lowest, 0.5, 0.001, "Not again on the next laps")
+
+
+func _engine(cut: bool) -> SfxEvent:
+    var stream := _wav(3 * RATE, _noise)
+    var automation := SfxAutomation.new()
+    automation.parameter_name = &"distance"
+    automation.max_domain = 3.0
+    var clips: Array[SfxClip] = []
+    for part in 2:
+        var clip := _looping_clip(stream, CROSSFADE, REGION_START + part)
+        clip.offset = part * 2.0
+        clip.length = 1.0
+        clip.cut = cut
+        clips.append(clip)
+    automation.clips = clips
+    var event := SfxTestFixtures.make_event(&"event")
+    event.automations = [automation] as Array[SfxAutomation]
+    var parameter := SfxParameter.new()
+    parameter.parameter_name = &"distance"
+    var bank := SfxBank.new()
+    bank.parameters = [parameter] as Array[SfxParameter]
+    bank.events = [event] as Array[SfxEvent]
+    runtime.set_bank(bank)
+    mixer.prepare_event(event)
+    return event
+
+
+func test_region_loop_in_an_automation_is_not_started_again_by_its_parameter() -> void:
+    var event := _engine(true)
+    runtime.play(event)
+    var frames := PackedVector2Array()
+    for step in 200:
+        runtime.set_parameter(&"distance", step / 200.0)
+        frames.append_array(mixer.render(735))
+    assert_lt(_worst_lapped(frames, CROSSFADE), 0.001, "One voice, lap after lap")
+    runtime.stop(&"event")
+    assert_lt(_last_sound(mixer.render(RATE / 10)), 400, "Stopped at once")
+    runtime.play(event)
+    var again := mixer.render(2 * RATE)
+    var ahead := range(400).filter(func(from: int) -> bool: return _worst_lapped(again.slice(from, from + 300), CROSSFADE) < 0.0005)
+    assert_eq(ahead.size(), 1, "Heard within the mixer's lookahead")
+    assert_lt(_worst_lapped(again.slice(ahead[0] if ahead else 0), CROSSFADE), 0.001, "Played again, from the region's start")
+
+
+func test_region_loop_without_a_cut_ends_with_its_lap() -> void:
+    for leave: float in [0.3, 0.57]: # before the crossfade, and in the middle of it
+        before_each()
+        runtime.play(_engine(false))
+        var frames := mixer.render(int(leave * RATE))
+        runtime.set_parameter(&"distance", 1.5)
+        frames.append_array(mixer.render(RATE))
+        assert_almost_eq(_last_sound(frames), int(REGION_LENGTH * RATE), 300, "Left at %s" % leave)
+        assert_lt(_biggest_step(frames.slice(100)), 0.03, "No click")

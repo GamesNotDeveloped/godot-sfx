@@ -149,6 +149,12 @@ event and of its modulations is not. An `offset` shorter than the way to the anc
 that much later inside itself. To place an anchor a varying `lead` after `play()`, give the clip the
 longest lead as its `offset` and call `play(name, longest_lead - lead)`.
 
+With `loop` on, a region plays over and over, whatever the stream's own loop is, until it is stopped
+or its automation leaves the clip (with the clip's `cut` off: to the end of that lap). `loop_crossfade`
+mixes that many seconds of the end of a lap, at equal power, into the beginning of the next, using only
+what is inside the region: 0.6 s with 0.05 s laps every 0.55 s. An engine is one recording, with one
+`SfxRandomClip` of one looping region per clip of an `SfxAutomation`.
+
 The regions stand in for `stream_offset` and, on a timeline, for `length`. The last region played is
 kept by the clip, so the players of one bank do not repeat each other. The timeline of the editor
 draws the first region.
@@ -389,6 +395,7 @@ New: `SfxRandomClip`, occlusion, doppler, sample-exact timing.
   before (as the editor opens). In game it is the Engine singleton `GndSfxServer`. Without it
   nothing is played, and the first player to play says so once.
 - Built against Godot 4.8 (`compatibility_minimum = "4.8"`).
+- `SfxRegion.loop` and `loop_crossfade` (new, off by default): a part of a recording that loops.
 - `SfxClip.fade_at_length` (new, off by default): a looping timeline clip cut short by its `length`
   fades out through its `fade_out_curve` towards that end, as a one-shot does; a clip at that
   `offset` then plays the ending - a loop and its end timed by the bank alone.

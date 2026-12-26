@@ -269,8 +269,10 @@ void SfxMixer::start(SfxMixerClient *p_client, int p_slot, int64_t p_now) {
         command.pcm = pcm;
         command.position = position * pcm->rate;
         command.loop = slot.looping;
-        command.loop_begin = pcm->unrolled ? pcm->loop_begin : int64_t(Math::round(slot.loop_begin * pcm->rate));
-        command.loop_end = pcm->unrolled ? pcm->loop_end : MIN(int64_t(Math::round(slot.loop_end * pcm->rate)), pcm->frames);
+        bool unrolled = pcm->unrolled && !slot.region_loop;
+        command.loop_begin = unrolled ? pcm->loop_begin : int64_t(Math::round(slot.loop_begin * pcm->rate));
+        command.loop_crossfade = int64_t(Math::round(slot.loop_crossfade * pcm->rate));
+        command.loop_end = unrolled ? pcm->loop_end : MIN(int64_t(Math::round(slot.loop_end * pcm->rate)), pcm->frames);
     } else {
         Ref<AudioStream> stream = slot.stream;
         if (!slot.looping && SfxStreamLoopSupport::is_looping(stream)) { // it plays out its last lap
@@ -284,7 +286,19 @@ void SfxMixer::start(SfxMixerClient *p_client, int p_slot, int64_t p_now) {
             refused++;
             return;
         }
-        voice.feed->playback->start(position);
+        Feed &feed = *voice.feed;
+        if (slot.region_loop) {
+            double rate = AudioServer::get_singleton()->get_mix_rate();
+            feed.head.resize(int64_t(Math::round(slot.loop_crossfade * rate)));
+            feed.loop_begin = slot.loop_begin;
+            feed.lap = MAX(int64_t(Math::round((slot.loop_end - slot.loop_begin) * rate)), int64_t(1));
+            feed.left = MAX(int64_t(Math::round((slot.loop_end - position) * rate)), int64_t(1));
+            feed.seek(slot.loop_begin - slot.loop_crossfade);
+            feed.mix(feed.head.data(), int(feed.head.size()));
+            feed.seek(position);
+        } else {
+            feed.playback->start(position);
+        }
         voice.feed->generator = voice.feed->playback;
         if (voice.feed->generator.is_valid()) {
             voice.feed->generator_capacity = voice.feed->generator->get_frames_available();
@@ -459,6 +473,41 @@ void SfxMixer::collect() {
     }
 }
 
+// The engine's resampler begins with the silence it is late by (sfx_source.cpp): dropped, a lap has no gap
+void SfxMixer::Feed::seek(double p_position) {
+    playback->start(p_position);
+    mix(nullptr, SFX_RESAMPLER_DELAY);
+}
+
+int SfxMixer::Feed::mix(SfxStereo *r_frames, int p_frames) {
+    PackedVector2Array mixed = playback->mix_audio(float(1.0 / AudioServer::get_singleton()->get_playback_speed_scale()), p_frames);
+    const Vector2 *source = mixed.ptr();
+    for (int64_t i = 0; r_frames && i < mixed.size(); i++) {
+        r_frames[i] = SfxStereo{ float(source[i].x), float(source[i].y) };
+    }
+    return int(mixed.size());
+}
+
+// A region that loops, one lap after another
+int SfxMixer::Feed::mix_laps(SfxStereo *r_frames, int p_frames) {
+    int64_t fade = head.size();
+    for (int done = 0; done < p_frames;) {
+        int count = int(MIN(int64_t(p_frames - done), left));
+        mix(r_frames + done, count);
+        for (int i = 0; i < count; i++, left--) {
+            if (left <= fade) {
+                r_frames[done + i] = sfx_crossfade(r_frames[done + i], head[fade - left], float(fade - left) / float(fade));
+            }
+        }
+        done += count;
+        if (left <= 0) {
+            seek(loop_begin);
+            left = lap;
+        }
+    }
+    return p_frames;
+}
+
 void SfxMixer::pump(int p_id) {
     Held &voice = held[p_id];
     Feed &feed = *voice.feed;
@@ -487,14 +536,14 @@ void SfxMixer::pump(int p_id) {
                 break;
             }
         }
-        PackedVector2Array mixed = feed.playback->mix_audio(float(1.0 / AudioServer::get_singleton()->get_playback_speed_scale()), CHUNK);
-        const Vector2 *source = mixed.ptr();
-        for (int64_t i = 0; i < mixed.size(); i++) {
-            feed.ring.data[(written + i) % SfxRing::FRAMES] = SfxStereo{ float(source[i].x), float(source[i].y) };
+        SfxStereo frames[CHUNK];
+        int mixed = feed.lap ? feed.mix_laps(frames, CHUNK) : feed.mix(frames, CHUNK);
+        for (int i = 0; i < mixed; i++) {
+            feed.ring.data[(written + i) % SfxRing::FRAMES] = frames[i];
         }
-        written += mixed.size();
+        written += mixed;
         feed.ring.write.store(written, std::memory_order_release);
-        if (mixed.size() < CHUNK || !feed.playback->is_playing()) {
+        if (!feed.lap && (mixed < CHUNK || !feed.playback->is_playing())) {
             feed.ring.ended.store(true, std::memory_order_release);
             break;
         }

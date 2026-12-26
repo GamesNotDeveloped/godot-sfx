@@ -123,6 +123,7 @@ void SfxVoiceMixer::execute(Voice &r_voice, int p_index, const SfxCommand &p_com
             r_voice.loop = p_command.loop;
             r_voice.loop_begin = p_command.loop_begin;
             r_voice.loop_end = p_command.loop_end;
+            r_voice.loop_crossfade = p_command.loop_crossfade;
             r_voice.position = p_command.position;
             r_voice.rate = p_command.rate;
             r_voice.gain.set(p_command.gain);
@@ -155,6 +156,9 @@ void SfxVoiceMixer::execute(Voice &r_voice, int p_index, const SfxCommand &p_com
             break;
         case SfxCommand::RELEASE_LOOP:
             r_voice.loop = false;
+            if (r_voice.position <= double(r_voice.loop_end - r_voice.loop_crossfade)) {
+                r_voice.loop_crossfade = 0; // one under way is finished
+            }
             break;
         case SfxCommand::PAN:
             r_voice.left.go(p_command.pan.left, p_command.ramp);
@@ -254,9 +258,45 @@ void SfxVoiceMixer::advance(Voice &r_voice, double p_frames) {
     r_voice.ended = !r_voice.loop && r_voice.position >= double(r_voice.pcm->frames);
 }
 
+// Cubic between p_at[1] and p_at[2], exact on them
+static SfxStereo interpolate(const SfxStereo *p_at, float p_mu, bool p_stereo) {
+    if (p_mu <= 0.0f) {
+        return p_at[1];
+    }
+    auto cubic = [p_mu](float y0, float y1, float y2, float y3) {
+        float a = 0.5f * (3.0f * (y1 - y2) + y3 - y0), b = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3, c = 0.5f * (y2 - y0);
+        return ((a * p_mu + b) * p_mu + c) * p_mu + y1;
+    };
+    SfxStereo frame;
+    frame.left = cubic(p_at[0].left, p_at[1].left, p_at[2].left, p_at[3].left);
+    frame.right = p_stereo ? cubic(p_at[0].right, p_at[1].right, p_at[2].right, p_at[3].right) : frame.left;
+    return frame;
+}
+
+static SfxStereo read(const SfxPcm &p_pcm, double p_position) {
+    int64_t index = int64_t(p_position);
+    SfxStereo at[4];
+    if (index > 0 && index + 2 < p_pcm.frames) {
+        p_pcm.get4(index - 1, at);
+    } else {
+        for (int i = 0; i < 4; i++) {
+            at[i] = p_pcm.get(index - 1 + i);
+        }
+    }
+    return interpolate(at, float(p_position - double(index)), p_pcm.stereo);
+}
+
 // The frame at the voice's position, cubic between the recording's own (exact on them). False: a
 // ring that has not got it yet
 bool SfxVoiceMixer::fetch(Voice &r_voice, SfxStereo &r_frame) {
+    if (r_voice.pcm && r_voice.loop_crossfade > 0) { // the recording runs on across the seam
+        r_frame = read(*r_voice.pcm, r_voice.position);
+        double way = (r_voice.position - double(r_voice.loop_end - r_voice.loop_crossfade)) / double(r_voice.loop_crossfade);
+        if (way > 0.0) {
+            r_frame = sfx_crossfade(r_frame, read(*r_voice.pcm, r_voice.position - double(r_voice.loop_end - r_voice.loop_begin)), float(MIN(way, 1.0)));
+        }
+        return true;
+    }
     int64_t index = int64_t(r_voice.position);
     float mu = float(r_voice.position - double(index));
     SfxStereo at[4];
@@ -284,16 +324,7 @@ bool SfxVoiceMixer::fetch(Voice &r_voice, SfxStereo &r_frame) {
             at[i] = r_voice.pcm->get(frame);
         }
     }
-    if (mu <= 0.0f) {
-        r_frame = at[1];
-        return true;
-    }
-    auto cubic = [mu](float y0, float y1, float y2, float y3) {
-        float a = 0.5f * (3.0f * (y1 - y2) + y3 - y0), b = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3, c = 0.5f * (y2 - y0);
-        return ((a * mu + b) * mu + c) * mu + y1;
-    };
-    r_frame.left = cubic(at[0].left, at[1].left, at[2].left, at[3].left);
-    r_frame.right = r_voice.pcm && !r_voice.pcm->stereo ? r_frame.left : cubic(at[0].right, at[1].right, at[2].right, at[3].right);
+    r_frame = interpolate(at, mu, !r_voice.pcm || r_voice.pcm->stereo);
     return true;
 }
 

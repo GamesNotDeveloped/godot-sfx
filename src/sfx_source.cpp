@@ -11,12 +11,10 @@
 
 using namespace godot;
 
-// The engine's resampler (AudioStreamPlaybackResampled) comes out this many frames late...
-static constexpr int64_t RESAMPLER_DELAY = 2;
 static constexpr int32_t CHUNK = 4096;
 
-// ... and drops the last frames of a stream that ends, so the copy decoded here loops as a whole and
-// is read for exactly its length
+// The engine's resampler comes out late (SFX_RESAMPLER_DELAY) and drops the last frames of a stream
+// that ends, so the copy decoded here loops as a whole and is read for exactly its length
 static std::unique_ptr<SfxPcm> decode(const Ref<AudioStream> &p_stream) {
     // the engine resamples to its own rate, at its own speed
     double mix_rate = AudioServer::get_singleton()->get_mix_rate(), speed = AudioServer::get_singleton()->get_playback_speed_scale();
@@ -44,7 +42,7 @@ static std::unique_ptr<SfxPcm> decode(const Ref<AudioStream> &p_stream) {
     bool own_rate = Object::cast_to<AudioStreamMP3>(p_stream.ptr()) == nullptr;
     float scale = float((own_rate ? mix_rate / pcm->rate : 1.0) / speed * (1.0 + 4e-6));
     pcm->samples.resize(pcm->frames * 2);
-    for (int64_t read = -RESAMPLER_DELAY; read < pcm->frames;) {
+    for (int64_t read = -SFX_RESAMPLER_DELAY; read < pcm->frames;) {
         PackedVector2Array mixed = playback->mix_audio(scale, CHUNK);
         if (mixed.is_empty()) {
             break;
