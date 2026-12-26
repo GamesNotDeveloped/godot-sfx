@@ -13,6 +13,7 @@
 //     decodes the streams that are too long to be kept decoded;
 //   * the engine's audio thread mixes (SfxVoiceMixer), pulling one SfxMixerStream per bus.
 // The first two meet under SfxLock; the third never waits for anyone.
+// A web build without threads has the one: the output asks for the control thread's turn before it mixes.
 
 #include "sfx_mixer.hpp"
 #include "sfx_occluder.hpp"
@@ -158,6 +159,7 @@ public:
     // The engine's main loop (register_types.cpp)
     void start();
     void frame();
+    void turn(); // of the control thread; without threads (a web build) the output asks for it before it mixes
     void stop();
 
     // A player of a bank. It is heard straight through until it is given a place (player_set_transform),

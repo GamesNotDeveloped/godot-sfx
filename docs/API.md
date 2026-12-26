@@ -285,6 +285,17 @@ func _cleanup(state) -> void:
 4.8). A stray NaN there, kept by an EQ or a reverb after it, silences the bus for good. The engine
 makes a bus's effects anew whenever one is added at run time, so avoid that on such a bus.
 
+## Web
+
+- Godot's web templates load an extension only with **Extensions Support** on in the export preset. There
+  is a library for each setting of **Thread Support**, single precision.
+- With threads the page has to be cross-origin isolated (`Cross-Origin-Opener-Policy: same-origin`,
+  `Cross-Origin-Embedder-Policy: require-corp`): the browser gives `SharedArrayBuffer` to no other.
+- Without threads any server will do. The mixer then runs on the page's one thread, as the whole game
+  does: a hitch longer than the audio buffer is heard, whatever `gnd_sfx/lookahead_ms`.
+- The mixer plays as a stream, through the `AudioWorklet` of Godot's driver, also where the project's
+  default playback type is Sample. As for any page, the browser starts sound with the player's first input.
+
 ## Building
 
 ```sh
@@ -294,6 +305,7 @@ make compile-debug PRECISION=double         # for a double precision Godot (godo
 make compile-release-linux [PRECISION=...]  # in ci/docker/linux-sdk: glibc 2.34, checked
 make compile-windows-release [PRECISION=...]  # MinGW
 make compile-android-release [PRECISION=...]  # arm64, ANDROID_NDK_ROOT=<ndk> (API 24, ANDROID_API=...)
+make compile-web-release                    # with and without threads, EMSDK_ROOT=<emsdk 6.0.12>
 make import test                            # the GUT tests (GODOT=godot-double for double)
 make docs                                   # refresh doc_classes/ after an API change
 ```

@@ -17,14 +17,14 @@ Simple Sound Effects System for Godot inspired by FMOD
 * Random, shuffled or sequential takes from one recording
 * A native mixer (C++ GDExtension) on the audio clock: sample-exact, not moved by the game's hitches
 * 3D sound with optional occlusion and doppler
-* Single and double precision builds, Linux (glibc 2.34), Windows and Android (arm64)
+* Single and double precision builds, Linux (glibc 2.34), Windows and Android (arm64); web (single)
 * Open source
 
 ## Installing
 
 Download `gnd_sfx-<version>.zip` from [Releases](https://github.com/GamesNotDeveloped/godot-sfx/releases) and unpack it into
 your project: it is `addons/gnd_sfx` with the libraries of every platform and precision
-(Linux, Windows, Android; single and double). Enable the plugin (Project Settings > Plugins)
+(Linux, Windows, Android: single and double; web: single). Enable the plugin (Project Settings > Plugins)
 for the editor tools; nothing is added to the scene tree. Coming from 0.4: see [Moving to 0.5.0](docs/API.md#moving-to-050). A pushed tag builds the release (`.github/workflows/tests.yml`).
 
 ## API and building

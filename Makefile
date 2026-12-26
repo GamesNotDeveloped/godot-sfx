@@ -1,6 +1,6 @@
 SHELL:=/bin/bash
 .PHONY: compile-debug compile-release compile-release-linux compile-windows-debug compile-windows-release \
-	compile-android-debug compile-android-release compile-debug-linux \
+	compile-android-debug compile-android-release compile-web-debug compile-web-release compile-debug-linux \
 	check-glibc linux-sdk-image import test docs
 .DEFAULT_GOAL = compile-debug
 
@@ -51,6 +51,21 @@ compile-android-debug: $(API_FILE)
 compile-android-release: $(API_FILE)
 	@test -d "$(ANDROID_NDK_ROOT)" || { echo "No NDK: make $@ ANDROID_NDK_ROOT=<path>" >&2; exit 1; }
 	$(call build,build-android-release,Release,template_release,$(ANDROID_ARGS))
+
+# With and without threads, for the two kinds of Godot's web templates. Emscripten has to be the
+# version Godot's own templates are built with (EM_VERSION in its web_builds.yml: 6.0.12 for 4.8)
+EMSDK_ROOT?=$(EMSDK)
+WEB_ARGS=-DCMAKE_TOOLCHAIN_FILE=$(EMSDK_ROOT)/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake
+
+compile-web-debug: $(API_FILE)
+	@test -d "$(EMSDK_ROOT)" || { echo "No Emscripten: make $@ EMSDK_ROOT=<path of emsdk>" >&2; exit 1; }
+	$(call build,build-web-debug,Release,template_debug,$(WEB_ARGS) -DGODOTCPP_THREADS=ON)
+	$(call build,build-web-nothreads-debug,Release,template_debug,$(WEB_ARGS) -DGODOTCPP_THREADS=OFF)
+
+compile-web-release: $(API_FILE)
+	@test -d "$(EMSDK_ROOT)" || { echo "No Emscripten: make $@ EMSDK_ROOT=<path of emsdk>" >&2; exit 1; }
+	$(call build,build-web-release,Release,template_release,$(WEB_ARGS) -DGODOTCPP_THREADS=ON)
+	$(call build,build-web-nothreads-release,Release,template_release,$(WEB_ARGS) -DGODOTCPP_THREADS=OFF)
 
 # glibc is only forward compatible: a library linked against a rolling distribution's glibc refuses
 # to load on anything older. The Linux release is built in ci/docker/linux-sdk - libreloaded's own

@@ -20,3 +20,7 @@ android.debug.arm64 = "res://addons/gnd_sfx/bin/android/libgndsfx.android.templa
 android.release.arm64 = "res://addons/gnd_sfx/bin/android/libgndsfx.android.template_release.arm64.so"
 android.debug.arm64.double = "res://addons/gnd_sfx/bin/android/libgndsfx.android.template_debug.double.arm64.so"
 android.release.arm64.double = "res://addons/gnd_sfx/bin/android/libgndsfx.android.template_release.double.arm64.so"
+web.debug.threads.wasm32 = "res://addons/gnd_sfx/bin/web/libgndsfx.web.template_debug.wasm32.wasm"
+web.debug.wasm32 = "res://addons/gnd_sfx/bin/web/libgndsfx.web.template_debug.wasm32.nothreads.wasm"
+web.release.threads.wasm32 = "res://addons/gnd_sfx/bin/web/libgndsfx.web.template_release.wasm32.wasm"
+web.release.wasm32 = "res://addons/gnd_sfx/bin/web/libgndsfx.web.template_release.wasm32.nothreads.wasm"

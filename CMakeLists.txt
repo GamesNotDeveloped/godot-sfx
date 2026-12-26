@@ -34,6 +34,11 @@ IF (MINGW)
     TARGET_LINK_OPTIONS(gndsfx PRIVATE -static-libgcc -static-libstdc++ -static)
 ENDIF ()
 
+# A side module, as Godot's web templates with extension support load it
+IF (EMSCRIPTEN)
+    SET_TARGET_PROPERTIES(gndsfx PROPERTIES SUFFIX ".wasm")
+ENDIF ()
+
 SET(GND_SFX_BIN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/addons/gnd_sfx/bin/${GODOTCPP_PLATFORM}")
 SET_TARGET_PROPERTIES(gndsfx PROPERTIES
         CXX_VISIBILITY_PRESET hidden

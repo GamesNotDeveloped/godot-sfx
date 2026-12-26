@@ -93,8 +93,10 @@ void GndSfxServer::start() {
     for (const RID &player : owned_players()) { // made before the engine was up
         set_bus(player_owner.get_or_null(player));
     }
+#ifdef THREADS_ENABLED
     thread.instantiate();
     thread->start(callable_mp(this, &GndSfxServer::run), Thread::PRIORITY_HIGH);
+#endif
 }
 
 void GndSfxServer::stop() {
@@ -102,8 +104,10 @@ void GndSfxServer::stop() {
         return;
     }
     running = false;
+#ifdef THREADS_ENABLED
     thread->wait_to_finish();
     thread.unref();
+#endif
     ProjectSettings::get_singleton()->disconnect("settings_changed", callable_mp(this, &GndSfxServer::read_settings));
     if (Object *master = ObjectDB::get_instance(master_output)) { // else gone with the scene tree
         memdelete(master); // and the others with it
@@ -117,12 +121,16 @@ void GndSfxServer::stop() {
 // The control thread
 void GndSfxServer::run() {
     while (running) {
-        {
-            SfxLock lock;
-            mixer->control();
-            look_around();
-        }
+        turn();
         OS::get_singleton()->delay_usec(POLL * 1000);
+    }
+}
+
+void GndSfxServer::turn() {
+    SfxLock lock;
+    if (running) {
+        mixer->control();
+        look_around();
     }
 }
 
@@ -215,6 +223,7 @@ int GndSfxServer::get_bus(const StringName &p_name) {
         output->set_process_mode(Node::PROCESS_MODE_ALWAYS);
         output->set_stream(stream);
         output->set_bus(p_name);
+        output->set_playback_type(AudioServer::PLAYBACK_TYPE_STREAM); // on the web the default is the browser's samples
         SceneTree *tree = Object::cast_to<SceneTree>(Engine::get_singleton()->get_main_loop());
         Node *parent = outputs.is_empty() ? static_cast<Node *>(tree->get_root()) : outputs[0];
         parent->add_child(output, false, Node::INTERNAL_MODE_BACK);

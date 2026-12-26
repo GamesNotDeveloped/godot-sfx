@@ -77,6 +77,8 @@ jobs:
           - {platform: windows, target: debug, make: compile-windows-debug}
           - {platform: android, target: release, make: compile-android-release}
           - {platform: android, target: debug, make: compile-android-debug}
+          - {platform: web, precision: single, target: release, make: compile-web-release}
+          - {platform: web, precision: single, target: debug, make: compile-web-debug}
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -115,6 +117,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64
           sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
           sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+
+      # the version Godot's own web templates are built with
+      - name: Install Emscripten
+        if: matrix.platform == 'web'
+        uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 6.0.12
 
       - name: Build the ${{ matrix.platform }} ${{ matrix.precision }} ${{ matrix.target }} library
         run: make ${{ matrix.make }} PRECISION=${{ matrix.precision }}

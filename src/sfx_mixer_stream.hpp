@@ -4,6 +4,7 @@
 // The engine takes sound from an extension only this way (it drops what an effect adds to a bus that
 // no AudioStreamPlayer plays to), so GndSfxServer has one AudioStreamPlayer per bus, never ending
 
+#include "gnd_sfx_server.hpp"
 #include "sfx_mixer.hpp"
 
 #include <godot_cpp/classes/audio_frame.hpp>
@@ -27,6 +28,11 @@ public:
     bool _is_playing() const override { return playing; }
     int32_t _mix(AudioFrame *p_buffer, float p_rate_scale, int32_t p_frames) override {
         static_assert(sizeof(AudioFrame) == sizeof(SfxStereo));
+#ifndef THREADS_ENABLED
+        if (GndSfxServer *server = bus == 0 ? GndSfxServer::get_singleton() : nullptr) {
+            server->turn();
+        }
+#endif
         mixer->get_voices().pull(bus, reinterpret_cast<SfxStereo *>(p_buffer), p_frames, position);
         return p_frames;
     }
