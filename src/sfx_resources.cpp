@@ -218,7 +218,7 @@ SfxEvent::SfxEvent() {
 void SfxEvent::_bind_methods() {
     SFX_BIND_LIST(SfxEvent, clips, "SfxClip");
     SFX_BIND_LIST(SfxEvent, tracks, "SfxTrack");
-    // made by the editor for a new event; without one a clip with no track plays at unity
+    // made by the constructor; without one a clip with no track plays at unity
     SFX_BIND(SfxEvent, master_track, Variant::OBJECT, "master_track", PROPERTY_HINT_RESOURCE_TYPE, "SfxTrack",
             PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_EDITOR_INSTANTIATE_OBJECT);
     SFX_BIND_PLAIN(SfxEvent, polyphony_enabled, Variant::BOOL);

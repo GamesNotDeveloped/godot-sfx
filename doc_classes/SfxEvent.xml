@@ -25,7 +25,7 @@
 			Seconds from full gain to [member sustain].
 		</member>
 		<member name="master_track" type="SfxTrack" setter="set_master_track" getter="get_master_track">
-			The mixer track of a clip without one. Made by the editor for a new event; without one such a clip plays at unity.
+			The mixer track of a clip without one. A new event has one, named "Master"; without it such a clip plays at unity.
 		</member>
 		<member name="event_name" type="StringName" setter="set_event_name" getter="get_event_name" default="&amp;&quot;&quot;">
 			The name the event is played by.

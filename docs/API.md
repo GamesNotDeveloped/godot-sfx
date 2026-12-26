@@ -314,8 +314,9 @@ is dumped from `godot-double` into `extension_api.double.json` (not versioned).
 - `SfxGeneratorPlayback` subclasses rename `create_state` / `update` / `cleanup` to `_create_state` /
   `_update` / `_cleanup`.
 - The old `GndSfxServer` autoload of the GDScript version goes (the plugin removes it).
-- An `SfxEvent` made in code has no `master_track` (the editor makes one for a new event): a clip
-  without a track then plays at unity.
+- A new `SfxEvent` has its "Master" track, also one made in code; with `master_track` set to null a
+  clip without a track plays at unity. Godot may warn of an "Instantiated SfxTrack used as default
+  value" because of it: harmless.
 - Resource arrays (`clips`, `events`, …) must be assigned, not changed in place.
 
 ## Moving to 0.5.0
