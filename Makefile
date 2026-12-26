@@ -1,6 +1,6 @@
 SHELL:=/bin/bash
 .PHONY: compile-debug compile-release compile-release-linux compile-windows-debug compile-windows-release \
-	compile-android-debug compile-android-release compile-web-debug compile-web-release compile-debug-linux \
+	compile-android-debug compile-android-release compile-web-debug compile-web-release template-linux template-windows compile-debug-linux \
 	check-glibc linux-sdk-image import test docs
 .DEFAULT_GOAL = compile-debug
 
@@ -79,7 +79,7 @@ linux-sdk-image:
 	docker image inspect $(LINUX_SDK_IMAGE) > /dev/null 2>&1 || docker pull -q $(LINUX_SDK_IMAGE) \
 		|| docker build -q -t $(LINUX_SDK_IMAGE) ci/docker/linux-sdk
 
-LINUX_SDK_RUN=mkdir -p $(CCACHE_DIR) && docker run --rm --user $(shell id -u):$(shell id -g) -v $(CURDIR):$(CURDIR) -w $(CURDIR) \
+LINUX_SDK_RUN=mkdir -p $(CCACHE_DIR) && docker run --rm --user $(shell id -u):$(shell id -g) -v $(CURDIR):$(CURDIR) -w $(CURDIR) $(LINUX_SDK_MOUNTS) \
 	-v $(CCACHE_DIR):/ccache -e CCACHE_DIR=/ccache -e CMAKE_CXX_COMPILER_LAUNCHER=ccache $(LINUX_SDK_IMAGE)
 
 compile-release-linux: linux-sdk-image $(API_FILE)
@@ -90,6 +90,34 @@ compile-release-linux: linux-sdk-image $(API_FILE)
 compile-debug-linux: linux-sdk-image $(API_FILE)
 	$(LINUX_SDK_RUN) sh -c '$(call build,build-debug-linux,$(BUILD_TYPE),template_debug)'
 	$(MAKE) check-glibc GLIBC_TARGET=template_debug PRECISION=$(PRECISION)
+
+# Release export templates of the stock Godot with gnd_sfx linked in (module/gnd_sfx): a game exported
+# with one is a single executable, no library beside it. The engine is cloned and built (a quarter of
+# an hour each, 24 threads) in TEMPLATES_DIR, where the templates are left, named as Godot names them
+GODOT_TAG=$(API_VERSION)-stable
+TEMPLATES_DIR?=$(HOME)/.cache/gnd_sfx_templates/$(API_VERSION).stable
+GODOT_SOURCE=$(TEMPLATES_DIR)/godot
+# $(call template,<static library's build dir>,<extra cmake args>,<scons args>)
+template=$(call build,$(1),Release,template_release,-DGND_SFX_STATIC=ON $(2)) && cd $(GODOT_SOURCE) \
+	&& GND_SFX_LIBS=$$(ls $(CURDIR)/$(1)-$(PRECISION)/libgndsfx.*.a):$$(ls $(CURDIR)/$(1)-$(PRECISION)/bin/libgodot-cpp.*.a) \
+	scons target=template_release arch=x86_64 precision=$(PRECISION) production=yes progress=no \
+	custom_modules=$(CURDIR)/module accesskit_sdk_path=$(GODOT_SOURCE)/bin/build_deps/accesskit -j$(JOBS) $(3)
+
+# with the libraries Godot's own templates are built with
+$(GODOT_SOURCE):
+	mkdir -p $(TEMPLATES_DIR) && rm -rf $@.tmp
+	git clone -q --depth 1 -b $(GODOT_TAG) https://github.com/godotengine/godot $@.tmp
+	cd $@.tmp && for sdk in d3d12_sdk_windows angle accesskit; do python3 misc/scripts/install_$$sdk.py || exit 1; done
+	mv $@.tmp $@
+
+template-linux: LINUX_SDK_MOUNTS=-v $(TEMPLATES_DIR):$(TEMPLATES_DIR)
+template-linux: linux-sdk-image $(API_FILE) | $(GODOT_SOURCE)
+	$(LINUX_SDK_RUN) sh -c '$(call template,build-template-linux,,platform=linuxbsd)'
+	cp $(GODOT_SOURCE)/bin/godot.linuxbsd.template_release.$(if $(filter double,$(PRECISION)),double.)x86_64 $(TEMPLATES_DIR)/linux_release.x86_64
+
+template-windows: $(API_FILE) | $(GODOT_SOURCE)
+	$(call template,build-template-windows,$(MINGW_ARGS),platform=windows use_mingw=yes)
+	cp $(GODOT_SOURCE)/bin/godot.windows.template_release.$(if $(filter double,$(PRECISION)),double.)x86_64.exe $(TEMPLATES_DIR)/windows_release_x86_64.exe
 
 # Fails when the Linux library of GLIBC_TARGET and PRECISION needs a newer glibc than GLIBC_MAX
 GLIBC_TARGET?=template_release

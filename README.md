@@ -18,6 +18,7 @@ Simple Sound Effects System for Godot inspired by FMOD
 * A native mixer (C++ GDExtension) on the audio clock: sample-exact, not moved by the game's hitches
 * 3D sound with optional occlusion and doppler
 * Single and double precision builds, Linux (glibc 2.34), Windows and Android (arm64); web (single)
+* Optionally linked into the export template: a game in a single executable
 * Open source
 
 ## Installing

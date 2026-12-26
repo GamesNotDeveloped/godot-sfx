@@ -296,6 +296,26 @@ makes a bus's effects anew whenever one is added at run time, so avoid that on s
 - The mixer plays as a stream, through the `AudioWorklet` of Godot's driver, also where the project's
   default playback type is Sample. As for any page, the browser starts sound with the player's first input.
 
+## A single executable
+
+By default an exported game has gnd_sfx's library beside it. Optionally the library is linked into the
+export template, and the game is one file (with `binary_format/embed_pck`):
+
+1. `make template-linux template-windows` builds Godot's release templates with gnd_sfx in them and
+   leaves them in `~/.cache/gnd_sfx_templates/4.8.stable/` (`TEMPLATES_DIR=`): Linux needs Docker,
+   Windows MinGW and scons.
+2. In the export preset set `custom_template/release` to the template, and add
+   `addons/gnd_sfx/libgndsfx.gdextension,addons/gnd_sfx/bin/*` to `exclude_filter`: with both the
+   classes would be registered twice.
+
+The editor, and a game run from it, stay on the GDExtension. A debug export of such a preset has no
+gnd_sfx. A new version of Godot or of gnd_sfx needs new templates.
+
+An engine built elsewhere takes the module from `module/gnd_sfx` (`custom_modules=<gnd_sfx>/module`),
+with the static libraries of a `-DGND_SFX_STATIC=ON` build in `GND_SFX_LIBS`. They have to come from the
+engine's compiler and precision. Another extension linked in the same way has a godot-cpp of its own;
+two of them in one executable are not tested.
+
 ## Building
 
 ```sh
@@ -306,6 +326,7 @@ make compile-release-linux [PRECISION=...]  # in ci/docker/linux-sdk: glibc 2.34
 make compile-windows-release [PRECISION=...]  # MinGW
 make compile-android-release [PRECISION=...]  # arm64, ANDROID_NDK_ROOT=<ndk> (API 24, ANDROID_API=...)
 make compile-web-release                    # with and without threads, EMSDK_ROOT=<emsdk 6.0.12>
+make template-linux template-windows        # export templates with gnd_sfx in them, see above
 make import test                            # the GUT tests (GODOT=godot-double for double)
 make docs                                   # refresh doc_classes/ after an API change
 ```

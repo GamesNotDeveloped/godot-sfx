@@ -17,7 +17,14 @@ GET_TARGET_PROPERTY(GODOTCPP_PLATFORM godot::cpp GODOTCPP_PLATFORM)
 PROJECT(gndsfx LANGUAGES CXX)
 
 FILE(GLOB SRC_FILES CONFIGURE_DEPENDS "src/*.cpp" "src/*.hpp")
-ADD_LIBRARY(gndsfx SHARED ${SRC_FILES})
+# Static to be linked into an export template by module/gnd_sfx, into one executable with the engine
+OPTION(GND_SFX_STATIC "Build gnd_sfx as a static library for the engine module" OFF)
+IF (GND_SFX_STATIC)
+    ADD_LIBRARY(gndsfx STATIC ${SRC_FILES})
+    SET_TARGET_PROPERTIES(gndsfx godot-cpp PROPERTIES POSITION_INDEPENDENT_CODE ON)
+ELSE ()
+    ADD_LIBRARY(gndsfx SHARED ${SRC_FILES})
+ENDIF ()
 TARGET_LINK_LIBRARIES(gndsfx PRIVATE godot::cpp)
 IF (NOT MSVC)
     TARGET_COMPILE_OPTIONS(gndsfx PRIVATE -Wall -Wextra -Wno-unused-parameter)
@@ -35,7 +42,7 @@ IF (MINGW)
 ENDIF ()
 
 # A side module, as Godot's web templates with extension support load it
-IF (EMSCRIPTEN)
+IF (EMSCRIPTEN AND NOT GND_SFX_STATIC)
     SET_TARGET_PROPERTIES(gndsfx PROPERTIES SUFFIX ".wasm")
 ENDIF ()
 
