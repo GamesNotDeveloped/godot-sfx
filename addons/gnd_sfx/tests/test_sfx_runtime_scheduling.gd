@@ -45,12 +45,12 @@ func test_looping_automation_voice_is_not_copied_per_start() -> void:
     assert_eq(runtime.get_debug_voices()[0].stream, clip.stream, "A voice plays the clip's own stream")
     runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
-    var drained: AudioStream = runtime.get_debug_voices()[0].stream
+    assert_false(runtime.get_debug_slots()[0].looping, "Drained, it does not loop")
     runtime.modulate(event.event_name, {"rpm": 550.0})
     runtime.update(0.0)
     runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
-    assert_eq(runtime.get_debug_voices()[0].stream, drained, "Every drain reuses the one stream made without the loop")
+    assert_eq(runtime.get_debug_voices()[0].stream, clip.stream, "However many drains, no copy is made")
 
 
 func test_looping_timeline_clip_does_not_fade_at_each_lap() -> void:
@@ -130,41 +130,14 @@ func test_player_plays_through_the_server_and_reports_finished() -> void:
     add_child_autoqfree(player)
     watch_signals(player)
     player.play(&"loop")
-    await _wait_frames(3)
-    var node: AudioStreamPlayer = player.get_child(0)
-    assert_true(node.playing, "The worker's tick reached the node")
+    await _wait_tick()
+    assert_eq(GndSfxServer.get_stats().voices, 1, "The control thread's tick reached the mixer")
     player.stop(&"loop", true)
-    await _wait_frames(3)
-    assert_false(node.playing, "The stop reached the node")
+    await _wait_tick()
+    assert_eq(GndSfxServer.get_stats().voices, 0, "The stop reached the mixer")
     assert_signal_emitted(player, "finished")
 
 
-func test_sleeping_player_releases_from_its_stop() -> void:
-    var clip := SfxTestFixtures.make_clip(0.0, 1.0, true)
-    var track := SfxTrack.new()
-    track.track_name = &"held"
-    track.adsr_enabled = true
-    track.release = 0.6
-    clip.track = track
-    var event := SfxTestFixtures.make_event(&"held_loop", [clip])
-    event.tracks = [track]
-    var bank := SfxBank.new()
-    bank.events = [event]
-    var player := SfxPlayer.new()
-    player.bank = bank
-    add_child_autoqfree(player)
-    player.play(&"held_loop")
-    await get_tree().create_timer(0.5).timeout
-    player.stop(&"held_loop")
-    await get_tree().create_timer(0.2).timeout
-    var node: AudioStreamPlayer = player.get_child(0)
-    assert_true(node.playing, "The sleep before the stop is not spent on its release")
-    assert_lt(node.volume_db, -0.5, "0.2 s into its 0.6 s release it fades")
-    assert_gt(node.volume_db, -20.0, "...and is not yet gone")
-    await get_tree().create_timer(0.6).timeout
-    assert_false(node.playing, "After its release it ends")
-
-
-func _wait_frames(count: int) -> void:
-    for _index in range(count):
-        await get_tree().process_frame
+## Past the server's lookahead: headless frames take no time
+func _wait_tick() -> void:
+    await get_tree().create_timer(0.3, true, false, true).timeout

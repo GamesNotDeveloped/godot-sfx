@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SfxRegion" inherits="Resource" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		One take of an [SfxRandomClip].
+	</brief_description>
+	<description>
+		A part of the clip's [member SfxClip.stream], in seconds.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="anchor" type="float" setter="set_anchor" getter="get_anchor" default="0.0">
+			The point of the take, in seconds into it, that falls on the clip's [member SfxClip.offset].
+		</member>
+		<member name="gain_db" type="float" setter="set_gain_db" getter="get_gain_db" default="0.0">
+			Its volume, on top of the clip's.
+		</member>
+		<member name="length" type="float" setter="set_length" getter="get_length" default="0.0">
+			Its length in the stream; 0 is to the stream's end.
+		</member>
+		<member name="start" type="float" setter="set_start" getter="get_start" default="0.0">
+			Where it starts in the stream.
+		</member>
+		<member name="weight" type="float" setter="set_weight" getter="get_weight" default="1.0">
+			How often it is chosen against the others; 0 is never.
+		</member>
+	</members>
+</class>

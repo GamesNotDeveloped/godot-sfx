@@ -365,8 +365,8 @@ func _format_clip_details(clip: SfxClip) -> String:
         track_name = track_label if track_label else "Track %d" % (event.tracks.find(clip.track) + 1 if event else 0)
     var trigger_mode_name := "Timeline" if clip.trigger_mode == SfxClip.TriggerMode.TRIGGER_TIMELINE else "Sustain"
     var lines: Array[String] = [
-        "Offset: %.2fs   Length: %.2fs" % [clip.offset, clip.length],
-        "Stream offset: %.2fs" % clip.stream_offset,
+        "Offset: %.2fs   Length: %.2fs" % [clip.offset, clip.get_slice().y],
+        "Regions: %d, the first one drawn" % clip.regions.size() if clip is SfxRandomClip else "Stream offset: %.2fs" % clip.stream_offset,
         "Trigger mode: %s   Cut: %s" % [trigger_mode_name, clip.cut],
         "Track: %s" % track_name,
     ]
@@ -453,7 +453,7 @@ func _resolve_clip_start(clip: SfxClip) -> float:
 
 
 func _resolve_clip_end(clip: SfxClip) -> float:
-    var visible_length := clip.length
+    var visible_length := clip.get_slice().y
     if visible_length <= 0.0:
         visible_length = _resolve_clip_stream_length(clip)
     if visible_length <= 0.0:
@@ -464,7 +464,7 @@ func _resolve_clip_end(clip: SfxClip) -> float:
 func _resolve_clip_stream_length(clip: SfxClip) -> float:
     if not clip.stream:
         return 0.0
-    var stream_length := maxf(clip.stream.get_length(), 0.0) - maxf(clip.stream_offset, 0.0)
+    var stream_length := maxf(clip.stream.get_length(), 0.0) - clip.get_slice().x
     return maxf(stream_length, 0.0)
 
 

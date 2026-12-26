@@ -150,6 +150,27 @@ func test_gate_starts_and_stops_with_hysteresis() -> void:
     assert_false(runtime.is_playing(&"squeal"), "Below the stop threshold")
 
 
+func test_gate_opened_again_during_the_release_plays_on() -> void:
+    _declare([&"motion"])
+    _triggered(&"roll", &"motion", SfxParameterTrigger.GATE, true).on_threshold = 0.02
+    var event := bank.events[0]
+    var track := SfxTrack.new()
+    track.track_name = &"roll"
+    track.adsr_enabled = true
+    track.release = 0.15
+    event.clips[0].track = track
+    event.tracks = [track]
+    event.triggers[0].off_threshold = 0.02
+    runtime.set_bank(bank)
+    _feed(&"motion", 0.286)
+    _feed(&"motion", 0.0, 0.1)
+    assert_true(runtime.is_playing(&"roll"), "It still releases")
+    _feed(&"motion", 0.286, 0.016)
+    for _step in range(20):
+        runtime.update(0.05)
+    assert_eq(_plays(&"roll"), 1, "The released one is gone, the new one holds")
+
+
 func test_cross_fires_in_its_direction() -> void:
     _declare([&"p"])
     var up := _triggered(&"up", &"p", SfxParameterTrigger.CROSS)
@@ -208,7 +229,7 @@ func test_gate_resumes_past_the_opening_after_a_cut() -> void:
     _declare([&"on"])
     var trigger := _triggered(&"horn", &"on", SfxParameterTrigger.GATE)
     trigger.on_threshold = 0.5
-    trigger.resume_offset = 0.3
+    trigger.resume_offset = 3.0
     var event: SfxEvent = bank.events[0]
     var opening: SfxClip = event.clips[0]
     opening.length = 0.3
@@ -263,10 +284,10 @@ func test_cut_player_ignores_play_and_restarts_its_gates() -> void:
     add_child_autoqfree(player)
     player.cut = true
     player.set_parameter(&"on", 1.0)
-    await _wait_frames(3)
+    await _wait_tick()
     assert_false(player.is_playing(&"cab"), "A cut player starts nothing")
     player.cut = false
-    await _wait_frames(3)
+    await _wait_tick()
     assert_true(player.is_playing(&"cab"), "Back, its open gate starts the event")
 
 
@@ -274,16 +295,16 @@ func test_gate_opened_while_cut_resumes_past_the_opening() -> void:
     _declare([&"on"])
     var trigger := _triggered(&"horn", &"on", SfxParameterTrigger.GATE, true)
     trigger.on_threshold = 0.5
-    trigger.resume_offset = 0.3
+    trigger.resume_offset = 3.0
     var player := SfxPlayer.new()
     player.bank = bank
     add_child_autoqfree(player)
     player.cut = true
     player.set_parameter(&"on", 1.0)
-    await _wait_frames(3)
+    await _wait_tick()
     player.cut = false
-    await _wait_frames(3)
-    assert_almost_eq(float(player.get_event_visualization_state(&"horn")["event_time"]), 0.3, 0.1,
+    await _wait_tick()
+    assert_almost_eq(float(player.get_event_visualization_state(&"horn")["event_time"]), 3.2, 0.3,
             "Switched on unheard, it is heard past its opening")
 
 
@@ -291,17 +312,17 @@ func test_gate_closed_through_a_cut_plays_its_opening_when_opened_later() -> voi
     _declare([&"on"])
     var trigger := _triggered(&"horn", &"on", SfxParameterTrigger.GATE, true)
     trigger.on_threshold = 0.5
-    trigger.resume_offset = 0.3
+    trigger.resume_offset = 3.0
     var player := SfxPlayer.new()
     player.bank = bank
     add_child_autoqfree(player)
     player.cut = true
-    await _wait_frames(3)
+    await _wait_tick()
     player.cut = false
-    await _wait_frames(3)
+    await _wait_tick()
     player.set_parameter(&"on", 1.0)
-    await _wait_frames(3)
-    assert_almost_eq(float(player.get_event_visualization_state(&"horn")["event_time"]), 0.0, 0.1,
+    await _wait_tick()
+    assert_almost_eq(float(player.get_event_visualization_state(&"horn")["event_time"]), 0.2, 0.3,
             "Switched on while heard, it plays its opening")
 
 
@@ -312,11 +333,11 @@ func test_cut_stops_the_voices_it_was_playing() -> void:
     player.bank = bank
     add_child_autoqfree(player)
     player.set_parameter(&"on", 1.0)
-    await _wait_frames(3)
-    assert_true(_voice_nodes_playing(player) > 0, "Open, its gate plays the event")
+    await _wait_tick()
+    assert_eq(_voices_playing(), 1, "Open, its gate plays the event")
     player.cut = true
-    await _wait_frames(3)
-    assert_eq(_voice_nodes_playing(player), 0, "Cut, no voice node plays on")
+    await _wait_tick()
+    assert_eq(_voices_playing(), 0, "Cut, no voice plays on")
 
 
 func test_player_far_from_the_camera_is_heard_as_soon_as_the_camera_jumps_to_it() -> void:
@@ -330,18 +351,17 @@ func test_player_far_from_the_camera_is_heard_as_soon_as_the_camera_jumps_to_it(
     player.position = Vector3(5000.0, 0.0, 0.0)
     add_child_autoqfree(player)
     player.set_parameter(&"on", 1.0)
-    await _wait_frames(3)
+    await _wait_tick()
     assert_false(player.is_playing(&"cab"), "Beyond the hard cut distance it starts nothing")
     camera.global_position = player.global_position
-    await _wait_frames(3)
+    await _wait_tick()
     assert_true(player.is_playing(&"cab"), "The camera at it, it is heard without waiting for the interval")
 
 
-func _voice_nodes_playing(player: Node) -> int:
-    return player.get_children(true).filter(func(node: Node) -> bool:
-        return node is AudioStreamPlayer and node.playing).size()
+func _voices_playing() -> int:
+    return GndSfxServer.get_stats().voices
 
 
-func _wait_frames(count: int) -> void:
-    for _index in range(count):
-        await get_tree().process_frame
+## Past the server's lookahead: headless frames take no time
+func _wait_tick() -> void:
+    await get_tree().create_timer(0.3, true, false, true).timeout

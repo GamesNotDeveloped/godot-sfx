@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SfxMixer" inherits="RefCounted" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		The mixer of [GndSfxServer], for tests and tools.
+	</brief_description>
+	<description>
+		Made on its own it plays nothing aloud: add runtimes and [method render] them offline.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_runtime">
+			<return type="void" />
+			<param index="0" name="runtime" type="SfxPlaybackRuntime" />
+			<description>
+				Plays [code]runtime[/code] through this mixer.
+			</description>
+		</method>
+		<method name="configure">
+			<return type="void" />
+			<param index="0" name="mix_rate" type="float" />
+			<param index="1" name="speed" type="float" />
+			<param index="2" name="max_real_voices" type="int" />
+			<description>
+				Sets the mix rate, the playback speed and how many voices are mixed at once.
+			</description>
+		</method>
+		<method name="get_spatial_pan" qualifiers="static">
+			<return type="Dictionary" />
+			<param index="0" name="model" type="int" />
+			<param index="1" name="unit_size" type="float" />
+			<param index="2" name="max_distance" type="float" />
+			<param index="3" name="panning_strength" type="float" />
+			<param index="4" name="position" type="Vector3" />
+			<param index="5" name="listener" type="Transform3D" />
+			<description>
+				The gains of the two channels for a sound at [code]position[/code], by the attenuation [code]model[/code] of [AudioStreamPlayer3D].
+			</description>
+		</method>
+		<method name="get_stats" qualifiers="const">
+			<return type="Dictionary" />
+			<description>
+				See [method GndSfxServer.get_stats].
+			</description>
+		</method>
+		<method name="prepare_event">
+			<return type="void" />
+			<param index="0" name="event" type="SfxEvent" />
+			<description>
+				Decodes the recordings of [code]event[/code] ahead of its playing.
+			</description>
+		</method>
+		<method name="render">
+			<return type="PackedVector2Array" />
+			<param index="0" name="frames" type="int" />
+			<param index="1" name="block" type="int" default="512" />
+			<description>
+				The next [code]frames[/code] of the first bus, mixed [code]block[/code] at a time.
+			</description>
+		</method>
+		<method name="set_decode_max_seconds">
+			<return type="void" />
+			<param index="0" name="seconds" type="float" />
+			<description>
+				Recordings up to this long are decoded whole, longer ones while they play.
+			</description>
+		</method>
+	</methods>
+</class>

@@ -11,6 +11,7 @@ editor tools in GDScript. Every class below also has its reference in the editor
 | `SfxBank` | Events plus the parameters a player of the bank has |
 | `SfxEvent` | One playable sound: timeline clips, automations, modulations, triggers |
 | `SfxClip` | One audio (or synthesized) segment of an event or automation |
+| `SfxRandomClip`, `SfxRegion` | A clip that plays another part of one recording each time, and such a part |
 | `SfxTrack` | Mixer channel: mute/solo/volume and an envelope |
 | `SfxAutomation` | Clips that follow a parameter instead of the clock (crossfaded) |
 | `SfxParameterModulation` | Parameter → gain / pitch / unit size of an event's voices |
@@ -19,7 +20,10 @@ editor tools in GDScript. Every class below also has its reference in the editor
 | `SfxDerivedParameter` | A parameter computed from others (Expression + smoothing/derivative) |
 | `SfxParameterTrigger` | Starts/stops its event from a parameter (gate, cross, step, every) |
 | `SfxGeneratorPlayback` | Base of a synthesized clip (`AudioStreamGenerator`) |
-| `GndSfxServer` | Ticks every player on worker threads: the `GndSfx` autoload the plugin adds, the Engine singleton `GndSfxServer` in game |
+| `SfxOccluder3D`, `SfxOccluderMaterial` | What muffles the sounds behind it, and how much passes |
+| `SfxOcclusionListener3D` | Where occluders between it and the sounds are looked for from |
+| `GndSfxServer` | The Engine singleton that holds and plays every player, usable without nodes |
+| `SfxMixer` | The mixer, exposed for tests and tools: renders a runtime offline |
 | `SfxPlaybackRuntime` | The engine of one player, exposed for tests and tools |
 | `SfxStreamLoopSupport` | Loop helpers for WAV / Ogg Vorbis / MP3 |
 
@@ -40,6 +44,7 @@ player.finished.connect(_on_silent)     # the last voice and instance are gone
 
 An instance runs its event's timeline. A `TRIGGER_TIMELINE` clip starts when the clock reaches its
 `offset`; a `TRIGGER_SUSTAIN` clip starts when the instance is released (a tail, a closing bookend).
+A released instance ends with its last voice, but waits for a `TRIGGER_SUSTAIN` clip still to come.
 With `polyphony_enabled` off a new `play()` replaces the playing instance.
 
 ## Parameters
@@ -69,7 +74,7 @@ values.push_back(speed); values.push_back(rpm); values.push_back(pressure);
 player->call("set_parameter_values", values);
 ```
 
-`set_parameter` only stores the value. The tick that follows, on a worker thread, works out what
+`set_parameter` only stores the value. The control thread works out what
 reads it: a derived parameter is evaluated again only when one of its inputs changed (or while it
 still moves), an automation and a trigger only when their own parameter changed. An undeclared name
 is refused with a warning.
@@ -90,7 +95,7 @@ is refused with a warning.
 | decay only under a condition | `previous - previous * 2.5 * delta if v < 2.5 else squeal` | `NONE` |
 
 There is no integral: feed a counter the game integrates (distance run, momentum) as a raw parameter.
-A derived parameter that keeps moving (smoothing, a slew) is ticked every frame until it settles.
+A derived parameter that keeps moving (smoothing, a slew) is worked out again and again until it settles.
 
 ### Triggers
 
@@ -124,33 +129,131 @@ looked at every `gnd_sfx/hard_cut_check_interval` and at once when the camera is
 moved farther than `gnd_sfx/hard_cut_check_distance` since the last look. The effective cut is
 either of the two.
 
-## Threading
+## Random takes from one recording
+
+`SfxRandomClip` extends `SfxClip`: its `stream` is one recording that holds several takes, its
+`regions` say where they are, and every voice plays one of them.
+
+| `playback_mode` | The next region |
+|---|---|
+| `RANDOM_NO_REPEATS` (default) | any but the last |
+| `RANDOM` | any |
+| `SHUFFLE` | each once before any comes back |
+| `SEQUENTIAL` | in their order, over and over |
+
+A region (`SfxRegion`) has a `start` and a `length` in the stream (0: to its end), a `gain_db`, a
+`weight` (how often against the others; 0: never) and an `anchor`: the point of the take, in seconds
+into it, that falls on the clip's `offset` - on the timeline, or after the stop for a
+`TRIGGER_SUSTAIN` clip. `random_pitch` and the clip's `pitch_curve` are counted in; the pitch of the
+event and of its modulations is not. An `offset` shorter than the way to the anchor starts the take
+that much later inside itself. To place an anchor a varying `lead` after `play()`, give the clip the
+longest lead as its `offset` and call `play(name, longest_lead - lead)`.
+
+The regions stand in for `stream_offset` and, on a timeline, for `length`. The last region played is
+kept by the clip, so the players of one bank do not repeat each other. The timeline of the editor
+draws the first region.
+
+## Occlusion
+
+With `gnd_sfx/occlusion` on, the occluders between a playing `SfxPlayer3D` and the current
+`SfxOcclusionListener3D` of its viewport (`make_current()`) muffle it. Without such a node nothing is
+looked for: put one at the camera or in the hero's head. Loudness and direction still follow the
+`AudioListener3D` or the camera.
+
+Occluders are gnd_sfx's own, the game's physics has no part in it: an `SfxOccluder3D` node, or an
+occluder made on the server ([below](#without-nodes)), which costs less when there are many.
+
+| Property of `SfxOccluder3D` | |
+|---|---|
+| `enabled` | off: as if it were not there, ready to be switched on again |
+| `shape` | a `BoxShape3D`, sphere, capsule, cylinder, convex (up to 64 points) or concave polygon; it may be shared and may change |
+| `material` | an `SfxOccluderMaterial`: `transmission_low` and `transmission_high`, how much of the sound below and above about 800 Hz passes (0..1); none: `gnd_sfx/occlusion_transmission_low` and `_high` |
+
+Occluders one behind another add up, so make one wall one occluder. A shape that holds the sound or
+the listener itself does not count; a concave polygon has no inside, any crossing of it counts, once.
+`SfxPlayer3D.occlusion_enabled` switches it off for one player.
+
+How closely it is looked for is set on the `SfxOcclusionListener3D`, for all sounds:
+
+| Property | Default | |
+|---|---|---|
+| `mode` | `VOLUMETRIC` | `SINGLE_RAY`: the sound's middle alone, all or nothing |
+| `ray_count` | 16 | points of the sound looked at |
+| `shape` | `DISC` | where they lie: over a `DISC` or in a `SPHERE` around the sound |
+| `disc_normal` | zero | the plane of the disc, in world space; zero: it faces the listener |
+| `arc` | 360 | degrees of the disc or the sphere used |
+| `arc_direction` | zero | the middle of that part, in world space; zero: towards the listener |
+
+The effect grows with the share of the points that is hidden, so a door that shuts muffles the sound
+as it goes. Their shape is `SfxPlayer3D.occlusion_radius` big (1 m): something narrower than that hides
+less of the sound the farther the listener is from it. In a level whose walls are thin across the
+plane it is played in, lay the disc in that plane (`disc_normal` across it), and no ray passes beside them.
+Each sound is looked at about every 100 ms by the server's own thread. Off by default, never in the
+editor.
+
+## Without nodes
+
+`GndSfxServer` holds the players, the occluders and the occlusion listeners; `SfxPlayer`, `SfxPlayer3D`,
+`SfxOccluder3D` and `SfxOcclusionListener3D` are proxies that make one each and call the methods below.
+A game may call them itself, as with the engine's servers: `*_create()` gives a `RID`, and whoever made
+it frees it. Banks, events and shapes are resources either way.
+
+```gdscript
+var horn := GndSfxServer.player_create()
+GndSfxServer.player_set_bank(horn, bank)
+GndSfxServer.player_set_viewport(horn, get_viewport())   # these two make it 3D;
+GndSfxServer.player_set_transform(horn, global_transform) # without them it is heard straight through
+GndSfxServer.player_play(horn, &"horn")
+GndSfxServer.player_free(horn)
+
+var wall := GndSfxServer.occluder_create()
+GndSfxServer.occluder_set_shape(wall, box)                # the server keeps the shape
+GndSfxServer.occluder_set_transform(wall, global_transform)
+GndSfxServer.occluder_set_world(wall, get_world_3d())
+GndSfxServer.occluder_set_enabled(wall, false)
+GndSfxServer.occluder_free(wall)
+```
+
+`player_set_finished_callback()` stands in for the signal `finished`; the rest is named after the
+node's own methods and properties.
+
+## Mixing and threading
+
+`GndSfxServer` is an Engine singleton made with the library, not a node: `SfxPlayer` and
+`SfxPlayer3D` are proxies of what it holds. Voices are not nodes either, the mixer is the addon's own.
 
 ```
-frame N   _process ... every node ... GndSfxServerPoster (last)  -> post the tick   (GndSfx: the autoload)
-          [render, physics of N+1 | worker threads tick the players]
-frame N+1 GndSfxServer._process (first): wait, copy what changed into the audio nodes
+game thread      play(), stop(), set_parameter(); once a frame: places, listeners, `finished`
+control thread   runs the events ahead of the audio clock and says "at sample N do X"; occlusion
+audio thread     mixes the voices, to the sample; never waits, never allocates
 ```
 
-- `gnd_sfx/worker_threads` (default 2) is how many threads tick at once, each player on one. With
-  `0` the tick runs on the main thread.
-- The main thread only copies changed values into the nodes (`volume_db`, `pitch_scale`, `play()`,
-  …). It does not read the nodes back: a voice's position follows from the clock and its pitch, and
-  the node's `finished` reports the end.
-- A player is ticked only while it has work: a held loop, an automation at rest or a sound between
-  its fades is not visited until `set_parameter` / `modulate` / `stop` / `finished` or a scheduled
-  moment (the next clip's offset, the start of a fade-out) wakes it.
-- The player API waits for a running tick first, so calling it from `_physics_process` or a signal is
-  safe. The API is main-thread only.
-- `SfxGeneratorPlayback._update` runs on a worker thread.
-- The runtime runs on audio time: `Engine.time_scale` does not slow the sounds, while
-  `AudioServer.playback_speed_scale` does. A paused player (`can_process()` false) stops its clock.
+- Time is the audio clock's, not the frames': a hitch of the game does not move a sound, and what an
+  event times against itself is exact to the sample. A `play()` is heard up to
+  `gnd_sfx/lookahead_ms` later (or one block of the audio driver, if that is longer).
+- Recordings up to `gnd_sfx/decode_max_seconds` are decoded as the bank is set; longer ones and
+  generators are decoded by the control thread while they play.
+- Beyond `gnd_sfx/max_real_voices` the quietest voices only keep their place and come back in it.
+- The sound of a bus enters it through one internal `AudioStreamPlayer`, the only way the engine
+  takes it, so the effects of the bus work as always.
+- A recording changed in place is decoded anew by `GndSfxServer.recordings_reload()`; the editor calls it
+  after a reimport.
+- The API is main-thread only. `SfxGeneratorPlayback._update` runs on the control thread.
+- `Engine.time_scale` does not slow the sounds, `AudioServer.playback_speed_scale` does. A paused
+  player (`can_process()` false) stops its clock.
+- `GndSfxServer.get_stats()` tells how it copes: `voices`, `audible`, `late` (commands that missed
+  their sample), `underruns` (streams not decoded in time), `refused`, `decoded_bytes`.
 
 ## Project settings
 
 | Setting | Default | |
 |---|---|---|
-| `gnd_sfx/worker_threads` | 2 | threads of the tick; 0 = main thread |
+| `gnd_sfx/lookahead_ms` | 20 | how far ahead of the audio clock events are worked out |
+| `gnd_sfx/decode_max_seconds` | 10 | recordings up to this long are kept decoded |
+| `gnd_sfx/max_real_voices` | 128 | voices mixed at once |
+| `gnd_sfx/doppler` | off | pitch follows the speed towards the listener |
+| `gnd_sfx/occlusion` | off | occluders muffle what is behind them |
+| `gnd_sfx/occlusion_transmission_low`, `_high` | 0.5, 0.1 | what passes an occluder without a material |
 | `gnd_sfx/hard_cut_distance` | 1000 | `SfxPlayer3D` falls silent beyond this distance of the camera |
 | `gnd_sfx/hard_cut_check_interval` | 5 | seconds between distance checks (of the playing players) |
 | `gnd_sfx/hard_cut_check_distance` | 100 | a camera switched or moved this far since the last check is checked at once |
@@ -176,6 +279,23 @@ func _cleanup(state) -> void:
 `context` holds `delta`, `playback_position`, `event_name`, `clip`, `stream_playback`, `event_time`,
 `parameters`, `automation_name` and `automation_value`.
 
+## Known engine bug
+
+`AudioEffectStereoEnhance` with `time_pullout_ms` above 0 reads its buffer before clearing it (Godot
+4.8). A stray NaN there, kept by an EQ or a reverb after it, silences the bus for good. The engine
+makes a bus's effects anew whenever one is added at run time, so avoid that on such a bus.
+
+## Web
+
+- Godot's web templates load an extension only with **Extensions Support** on in the export preset. There
+  is a library for each setting of **Thread Support**, single precision.
+- With threads the page has to be cross-origin isolated (`Cross-Origin-Opener-Policy: same-origin`,
+  `Cross-Origin-Embedder-Policy: require-corp`): the browser gives `SharedArrayBuffer` to no other.
+- Without threads any server will do. The mixer then runs on the page's one thread, as the whole game
+  does: a hitch longer than the audio buffer is heard, whatever `gnd_sfx/lookahead_ms`.
+- The mixer plays as a stream, through the `AudioWorklet` of Godot's driver, also where the project's
+  default playback type is Sample. As for any page, the browser starts sound with the player's first input.
+
 ## Building
 
 ```sh
@@ -185,6 +305,7 @@ make compile-debug PRECISION=double         # for a double precision Godot (godo
 make compile-release-linux [PRECISION=...]  # in ci/docker/linux-sdk: glibc 2.34, checked
 make compile-windows-release [PRECISION=...]  # MinGW
 make compile-android-release [PRECISION=...]  # arm64, ANDROID_NDK_ROOT=<ndk> (API 24, ANDROID_API=...)
+make compile-web-release                    # with and without threads, EMSDK_ROOT=<emsdk 6.0.12>
 make import test                            # the GUT tests (GODOT=godot-double for double)
 make docs                                   # refresh doc_classes/ after an API change
 ```
@@ -204,11 +325,30 @@ is dumped from `godot-double` into `extension_api.double.json` (not versioned).
   `Array[SfxClip]` etc.
 - `SfxGeneratorPlayback` subclasses rename `create_state` / `update` / `cleanup` to `_create_state` /
   `_update` / `_cleanup`.
-- The old `GndSfxServer` autoload of the GDScript version goes (the plugin removes it); 0.4.0 has
-  its own, `GndSfx` (see below).
-- An `SfxEvent` made in code has no `master_track` (the editor makes one for a new event): a clip
-  without a track then plays at unity.
+- The old `GndSfxServer` autoload of the GDScript version goes (the plugin removes it).
+- An `SfxEvent` made in code has no `master_track` (the editor's timeline makes one): a clip without
+  a track then plays at unity.
 - Resource arrays (`clips`, `events`, …) must be assigned, not changed in place.
+
+## Moving to 0.5.0
+
+Banks and scenes keep their format. What breaks:
+
+- **No autoload.** Remove `GndSfx` from the project's autoloads (Project Settings > Globals): its
+  scene is gone, and the engine reports an error for it at every start. `/root/GndSfx` is no more.
+- **No voice nodes.** Voices are not children of their player any more.
+- `max_polyphony` of the players and `SfxPlaybackRuntime.tail_start_position()` are removed, and so is
+  the setting `gnd_sfx/worker_threads`.
+- 3D is stereo, also on a surround output, and heard by one listener per viewport. The bus override
+  and the reverb of an `Area3D` do not reach it.
+- After `stop()` an event waits for its `TRIGGER_SUSTAIN` clips still to come. They used to be lost
+  when nothing else was playing, so an old bank may turn out to have a tail nobody heard.
+- `SfxEvent.new()` makes no `master_track` any more: set one (`event.master_track = SfxTrack.new()`)
+  before you change its `volume_db`, mute, … Saved banks keep theirs.
+- In GDScript call the singleton as `GndSfxServer.get_stats()`; a variable typed `GndSfxServer` fails
+  at run time (the class and the singleton share the name).
+
+New: `SfxRandomClip`, occlusion, doppler, sample-exact timing.
 
 ## 0.4.1
 
