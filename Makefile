@@ -37,20 +37,23 @@ compile-windows-debug: $(API_FILE)
 compile-windows-release: $(API_FILE)
 	$(call build,build-win64-release,Release,template_release,$(MINGW_ARGS))
 
-# arm64 with the NDK's own toolchain file: any NDK will do for a GDExtension, GitHub's runners carry
-# one in ANDROID_NDK_LATEST_HOME. API level 24 is the lowest Godot's Android export supports
+# arm64, or ANDROID_ARCH=x86_64 for an emulator on a PC, with the NDK's own toolchain file: any NDK will
+# do for a GDExtension, GitHub's runners carry one in ANDROID_NDK_LATEST_HOME. API level 24 is the lowest
+# Godot's Android export supports
 ANDROID_NDK_ROOT?=$(ANDROID_NDK_LATEST_HOME)
 ANDROID_API?=24
+ANDROID_ARCH?=arm64
+ANDROID_ABI=$(if $(filter arm64,$(ANDROID_ARCH)),arm64-v8a,$(ANDROID_ARCH))
 ANDROID_ARGS=-DCMAKE_TOOLCHAIN_FILE=$(ANDROID_NDK_ROOT)/build/cmake/android.toolchain.cmake \
-	-DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=$(ANDROID_API)
+	-DANDROID_ABI=$(ANDROID_ABI) -DANDROID_PLATFORM=$(ANDROID_API)
 
 compile-android-debug: $(API_FILE)
 	@test -d "$(ANDROID_NDK_ROOT)" || { echo "No NDK: make $@ ANDROID_NDK_ROOT=<path>" >&2; exit 1; }
-	$(call build,build-android-debug,$(BUILD_TYPE),template_debug,$(ANDROID_ARGS))
+	$(call build,build-android-$(ANDROID_ARCH)-debug,$(BUILD_TYPE),template_debug,$(ANDROID_ARGS))
 
 compile-android-release: $(API_FILE)
 	@test -d "$(ANDROID_NDK_ROOT)" || { echo "No NDK: make $@ ANDROID_NDK_ROOT=<path>" >&2; exit 1; }
-	$(call build,build-android-release,Release,template_release,$(ANDROID_ARGS))
+	$(call build,build-android-$(ANDROID_ARCH)-release,Release,template_release,$(ANDROID_ARGS))
 
 # With and without threads, for the two kinds of Godot's web templates. Emscripten has to be the
 # version Godot's own templates are built with (EM_VERSION in its web_builds.yml: 6.0.12 for 4.8)

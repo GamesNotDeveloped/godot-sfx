@@ -330,7 +330,7 @@ make compile-debug                          # the editor's library, single preci
 make compile-debug PRECISION=double         # for a double precision Godot (godot-double)
 make compile-release-linux [PRECISION=...]  # in ci/docker/linux-sdk: glibc 2.34, checked
 make compile-windows-release [PRECISION=...]  # MinGW
-make compile-android-release [PRECISION=...]  # arm64, ANDROID_NDK_ROOT=<ndk> (API 24, ANDROID_API=...)
+make compile-android-release [PRECISION=...]  # arm64 (ANDROID_ARCH=x86_64: an emulator), ANDROID_NDK_ROOT=<ndk> (API 24, ANDROID_API=...)
 make compile-web-release                    # with and without threads, EMSDK_ROOT=<emsdk 6.0.12>
 make template-linux template-windows        # export templates with gnd_sfx in them, see above
 make import test                            # the GUT tests (GODOT=godot-double for double)
