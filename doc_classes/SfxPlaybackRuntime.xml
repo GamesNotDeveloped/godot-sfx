@@ -4,7 +4,7 @@
 		The playback engine of one player.
 	</brief_description>
 	<description>
-		What [SfxPlayer] and [SfxPlayer3D] drive. It touches no node - it writes slots that the player copies into its audio nodes. Exposed for tests and tools: create one, [method set_slot_capacity], [method play], [method update] by hand and read [method get_debug_voices]/[method get_debug_slots].
+		What [SfxPlayer] and [SfxPlayer3D] drive. It touches no node - it writes slots that [SfxMixer] turns into sound. Exposed for tests and tools: create one, [method set_slot_capacity], [method play], [method update] by hand and read [method get_debug_voices]/[method get_debug_slots].
 	</description>
 	<tutorials>
 	</tutorials>
@@ -64,7 +64,7 @@
 			<return type="void" />
 			<param index="0" name="slot" type="int" />
 			<description>
-				The node of slot [param slot] reached its stream's end.
+				The stream of slot [param slot], of unknown length, reached its end.
 			</description>
 		</method>
 		<method name="is_playing" qualifiers="const">
@@ -208,15 +208,6 @@
 			<param index="1" name="immediate" type="bool" default="false" />
 			<description>
 				Stops the latest playing instance of [param event_name].
-			</description>
-		</method>
-		<method name="tail_start_position" qualifiers="static">
-			<return type="float" />
-			<param index="0" name="position" type="float" />
-			<param index="1" name="end" type="float" />
-			<param index="2" name="was_looping" type="bool" />
-			<description>
-				Where a drained loop restarts its tail.
 			</description>
 		</method>
 		<method name="update">

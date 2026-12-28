@@ -1,0 +1,10 @@
+#!/usr/bin/env python
+import os
+
+Import("env")
+Import("env_modules")
+
+# GND_SFX_LIBS: gnd_sfx and its godot-cpp as static libraries (GND_SFX_STATIC of CMakeLists.txt), built
+# with the template's own compiler and precision; the one that uses the other first
+env_modules.Clone().add_source_files(env.modules_sources, "register_types.cpp")
+env.Append(LIBS=[File(path) for path in os.environ["GND_SFX_LIBS"].split(":")])

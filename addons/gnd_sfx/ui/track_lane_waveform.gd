@@ -44,8 +44,8 @@ func resolve_waveform_window(clip: SfxClip, preview_duration: float, clip_start:
             "end_ratio": 1.0,
         }
 
-    var local_visible_start := maxf(clip.stream_offset, 0.0) + maxf(clipped_start - clip_start, 0.0)
-    var local_visible_end := maxf(clip.stream_offset, 0.0) + maxf(clipped_end - clip_start, 0.0)
+    var local_visible_start := clip.get_slice().x + maxf(clipped_start - clip_start, 0.0)
+    var local_visible_end := clip.get_slice().x + maxf(clipped_end - clip_start, 0.0)
     return {
         "start_ratio": clampf(local_visible_start / source_duration, 0.0, 1.0),
         "end_ratio": clampf(local_visible_end / source_duration, 0.0, 1.0),

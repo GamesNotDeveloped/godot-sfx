@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SfxOccluder3D" inherits="Node3D" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Muffles the sounds behind it.
+	</brief_description>
+	<description>
+		With [code]gnd_sfx/occlusion[/code] on, it muffles every [SfxPlayer3D] it hides from the current [SfxOcclusionListener3D]. It has nothing to do with the physics. A proxy of an occluder [GndSfxServer] holds: where there are many, make them there, without nodes.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_occluder" qualifiers="const">
+			<return type="RID" />
+			<description>
+				The occluder of [GndSfxServer]. The node frees it.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="enabled" type="bool" setter="set_enabled" getter="get_enabled" default="true">
+			Off, it is as if it were not there.
+		</member>
+		<member name="material" type="SfxOccluderMaterial" setter="set_material" getter="get_material">
+			How much of a sound passes. None: [code]gnd_sfx/occlusion_transmission_low[/code] and [code]gnd_sfx/occlusion_transmission_high[/code].
+		</member>
+		<member name="shape" type="Shape3D" setter="set_shape" getter="get_shape">
+			A box, a sphere, a capsule, a cylinder, a convex polygon of up to 64 points or a concave one. It may be shared, and its changes are followed. A sound or a listener inside it is not muffled by it; a concave polygon has no inside.
+		</member>
+	</members>
+</class>

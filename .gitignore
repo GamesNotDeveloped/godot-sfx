@@ -24,3 +24,6 @@ mono_crash.*.json
 /gut.log
 /compile_commands.json
 /extension_api.double.json
+
+# made by scons beside the engine module
+__pycache__/

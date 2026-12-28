@@ -8,6 +8,14 @@
 	</description>
 	<tutorials>
 	</tutorials>
+	<methods>
+		<method name="get_slice" qualifiers="const">
+			<return type="Vector2" />
+			<description>
+				The part of [member stream] an editor draws: its start and its length in seconds (0: to the stream's end). An [SfxRandomClip] gives its first region.
+			</description>
+		</method>
+	</methods>
 	<members>
 		<member name="bookend" type="bool" setter="set_bookend" getter="get_bookend" default="false">
 			The opening or closing piece of a longer sound: never shifted by [member SfxEvent.start_fraction].

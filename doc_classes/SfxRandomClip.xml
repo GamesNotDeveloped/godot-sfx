@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SfxRandomClip" inherits="SfxClip" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		A clip that plays one of several takes of its recording.
+	</brief_description>
+	<description>
+		Every voice plays one of the [member regions] of the one [member SfxClip.stream], chosen by [member playback_mode]. They stand in for [member SfxClip.stream_offset] and, on a timeline, for [member SfxClip.length]. The last one played is kept by the clip, so all players of its bank share it.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="playback_mode" type="int" setter="set_playback_mode" getter="get_playback_mode" enum="SfxRandomClip.PlaybackMode" default="0">
+			How the next region is chosen.
+		</member>
+		<member name="random_pitch" type="float" setter="set_random_pitch" getter="get_random_pitch" default="1.0">
+			The pitch of each voice is multiplied by a random value between 1 / [code]random_pitch[/code] and [code]random_pitch[/code]; 1 is none. The anchor keeps its time.
+		</member>
+		<member name="regions" type="SfxRegion[]" setter="set_regions" getter="get_regions" default="[]">
+			The takes. Assign the array, do not change it in place.
+		</member>
+	</members>
+	<constants>
+		<constant name="RANDOM_NO_REPEATS" value="0" enum="PlaybackMode">
+			Any region but the last.
+		</constant>
+		<constant name="RANDOM" value="1" enum="PlaybackMode">
+			Any region.
+		</constant>
+		<constant name="SHUFFLE" value="2" enum="PlaybackMode">
+			Every region once before any comes back.
+		</constant>
+		<constant name="SEQUENTIAL" value="3" enum="PlaybackMode">
+			In their order, over and over.
+		</constant>
+	</constants>
+</class>

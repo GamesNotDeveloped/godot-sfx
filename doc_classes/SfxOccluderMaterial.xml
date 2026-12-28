@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SfxOccluderMaterial" inherits="Resource" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		How much of a sound passes an occluder.
+	</brief_description>
+	<description>
+		Occluders one behind another multiply.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="transmission_high" type="float" setter="set_transmission_high" getter="get_transmission_high" default="0.1">
+			How much passes above about 800 Hz, from 0 to 1.
+		</member>
+		<member name="transmission_low" type="float" setter="set_transmission_low" getter="get_transmission_low" default="0.5">
+			How much passes below about 800 Hz, from 0 to 1.
+		</member>
+	</members>
+</class>

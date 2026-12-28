@@ -254,7 +254,7 @@ func _start_non_cut_automation_voice(event_name: StringName) -> Dictionary:
     return {"event": event, "clip": clip}
 
 
-func test_automation_track_without_cut_disables_loop_on_voice_copy_only() -> void:
+func test_automation_track_without_cut_disables_loop_of_the_voice_only() -> void:
     var fixture := _start_non_cut_automation_voice(&"automation_loop_tail")
     var clip: SfxClip = fixture["clip"]
     var event: SfxEvent = fixture["event"]
@@ -262,8 +262,8 @@ func test_automation_track_without_cut_disables_loop_on_voice_copy_only() -> voi
 
     runtime.modulate(event.event_name, {"rpm": 650.0})
     runtime.update(0.0)
-    assert_false(SfxStreamLoopSupport.is_looping(_voice().stream), "Draining voice copy should not loop")
-    assert_eq(_slot(_voice().slot).stream, _voice().stream, "Active voice slot should use the non-looping drain stream")
+    assert_false(_slot(_voice().slot).looping, "Draining voice should not loop")
+    assert_eq(_voice().stream, clip.stream, "It drains on the clip's own stream")
     assert_true(SfxStreamLoopSupport.is_looping(clip.stream), "Disabling drain loop should not mutate the clip stream")
 
 
@@ -284,14 +284,13 @@ func test_automation_track_without_cut_restarts_same_voice_after_reentry() -> vo
 
 
 func test_automation_track_without_cut_wraps_loop_position_before_tail() -> void:
-    assert_almost_eq(SfxPlaybackRuntime.tail_start_position(1.2, 0.5, true), 0.2, 0.001, "Loop tail should wrap elapsed playback into sample time")
-    assert_almost_eq(SfxPlaybackRuntime.tail_start_position(1.2, 0.5, false), 0.0, 0.001, "Tail should not start at sample end")
-
     var fixture := _start_non_cut_automation_voice(&"automation_tail_wrap")
     runtime.update(1.2)
     runtime.modulate(fixture["event"].event_name, {"rpm": 650.0})
+    var serial: int = _slot(0).play_serial
     runtime.update(0.0)
-    assert_almost_eq(_slot(0).start_position, 0.2, 0.001, "The drained voice should restart where its loop was")
+    assert_almost_eq(_slot(0).position, 0.2, 0.001, "The drained voice goes on where its loop was")
+    assert_eq(_slot(0).play_serial, serial, "Without a restart")
 
 
 func test_event_visualization_state_exposes_latest_parameters() -> void:
@@ -593,8 +592,15 @@ func test_sustain_track_offset_uses_release_clock_and_stream_offset() -> void:
 
     runtime.play(event)
     runtime.stop(event.event_name, false)
-    assert_eq(_voices().size(), 0, "Delayed sustain clip should not be queued after stop")
-    assert_false(runtime.is_playing(event.event_name), "Instance should be collected when only delayed sustain remains")
+    assert_eq(_voices().size(), 0, "Not before its offset")
+    runtime.update(0.1)
+    assert_eq(_voices().size(), 0, "Not before its offset")
+    runtime.update(0.1)
+    assert_eq(_voices().size(), 1, "The event waits for its delayed sustain clip")
+    assert_almost_eq(float(_voices()[0]["stream_start_position"]), 0.3, 0.001)
+    runtime.stop(event.event_name, true)
+    runtime.update(0.1)
+    assert_eq(_voices().size(), 0, "An immediate stop does not wait")
 
 
 func test_sustain_track_start_position_does_not_inherit_event_playback_time() -> void:
@@ -985,57 +991,6 @@ func test_track_solo_does_not_affect_other_events() -> void:
 
     for voice in _voices():
         assert_almost_eq(db_to_linear(_slot(voice.slot).volume_db), 1.0, 0.01, "Solo in one event should not silence voices belonging to a different event")
-
-
-## Repro: AudioStreamPlayer3D clamps attenuation + volume_db to max_db (audio_stream_player_3d.cpp,
-## _get_attenuation_db), and next to the listener the attenuation is about +100 dB - a clip muted
-## through volume_db alone came out at max_db, as loud as the audible one. The shift happens where
-## the gain reaches the node, in SfxPlayerCore::flush(), so this goes through a real player and
-## through GndSfxServer's worker tick.
-func test_muted_automation_clip_stays_silent_on_3d_player_at_listener() -> void:
-    var clip_on := SfxTestFixtures.make_clip(0.0)
-    clip_on.fade_out_curve = SfxTestFixtures.make_linear_curve(0.476, 0.502, 0.0, 1.0)
-    var clip_off := SfxTestFixtures.make_clip(0.0)
-    clip_off.fade_in_curve = SfxTestFixtures.make_linear_curve(0.502, 0.507, 0.0, 1.0)
-    var automation := SfxAutomation.new()
-    automation.parameter_name = &"toggle"
-    automation.clips = [clip_on, clip_off]
-    var event := SfxEvent.new()
-    event.event_name = &"switch"
-    event.automations = [automation]
-
-    var bank := SfxBank.new()
-    bank.events = [event]
-
-    var player := SfxPlayer3D.new()
-    player.max_tracks = 2
-    player.bank = bank
-    add_child_autoqfree(player)
-    player.play(event.event_name, {"toggle": 1.0})
-    await _wait_frames(3)
-
-    var voices: Array[AudioStreamPlayer3D] = []
-    for child in player.get_children():
-        if child is AudioStreamPlayer3D:
-            voices.append(child)
-    assert_eq(voices.size(), 2, "Both automation clips should have a voice of their own")
-
-    var listener_attenuation_db := linear_to_db(1.0 / 0.00001)
-    var silent_voices := 0
-    var audible_voices := 0
-    for voice_player in voices:
-        var effective_db := minf(listener_attenuation_db + voice_player.volume_db, voice_player.max_db)
-        if effective_db < -60.0:
-            silent_voices += 1
-        elif is_equal_approx(effective_db, 3.0):
-            audible_voices += 1
-    assert_eq(silent_voices, 1, "The muted clip must stay silent at the listener")
-    assert_eq(audible_voices, 1, "The audible clip keeps the player's max_db")
-
-
-func _wait_frames(count: int) -> void:
-    for _index in range(count):
-        await get_tree().process_frame
 
 
 func _make_crossfade_event(event_name: StringName, mode: SfxAutomation.CrossfadeMode) -> SfxEvent:
